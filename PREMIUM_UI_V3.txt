@@ -1,0 +1,4 @@
+Encore AI Premium UI V3
+Installed: 2026-10-27T04:53:18.793027
+Scope: UI + interaction layer only
+Preserves: feedback database, model files, ranking, Spotify, Copilot, saved shows

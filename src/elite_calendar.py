@@ -273,18 +273,18 @@ def render_elite_calendar(
     }}
     #calendar-shell {{
       border:1px solid var(--line);
-      border-radius:22px;
+      border-radius:18px;
       background:var(--panel);
       box-shadow:0 16px 38px rgba(17,24,39,.06);
-      padding:18px;
+      padding:14px;
       overflow:hidden;
     }}
     .fc .fc-toolbar {{
-      gap:12px;
-      margin-bottom:18px;
+      gap:9px;
+      margin-bottom:12px;
     }}
     .fc .fc-toolbar-title {{
-      font-size:1.35rem;
+      font-size:1.16rem;
       font-weight:850;
       letter-spacing:-.025em;
     }}
@@ -296,7 +296,7 @@ def render_elite_calendar(
       box-shadow:none!important;
       font-size:.78rem!important;
       font-weight:800!important;
-      padding:.55rem .72rem!important;
+      padding:.44rem .62rem!important;
     }}
     .fc .fc-button-active,
     .fc .fc-button:hover {{
@@ -310,7 +310,7 @@ def render_elite_calendar(
       border-color:var(--line)!important;
     }}
     .fc .fc-col-header-cell-cushion {{
-      padding:10px 4px;
+      padding:7px 4px;
       color:#8a92a3;
       font-size:.69rem;
       font-weight:900;
@@ -319,11 +319,18 @@ def render_elite_calendar(
       text-decoration:none;
     }}
     .fc .fc-daygrid-day-number {{
-      padding:8px;
+      padding:6px;
       color:var(--ink);
       font-weight:850;
       text-decoration:none;
     }}
+
+    .fc .fc-daygrid-day-frame { min-height:78px; }
+    .fc .fc-daygrid-day-events { margin:0 3px 3px; }
+    .fc .fc-daygrid-event { margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .fc .fc-event-time { font-weight:900; }
+    .fc .fc-event-title { font-weight:760; }
+
     .fc .fc-day-today {{
       background:#fff8f7!important;
     }}
@@ -332,7 +339,7 @@ def render_elite_calendar(
       padding:2px 4px;
       border:0;
       cursor:pointer;
-      font-size:.72rem;
+      font-size:.68rem;
       font-weight:780;
       box-shadow:none;
     }}
@@ -361,7 +368,7 @@ def render_elite_calendar(
       flex-wrap:wrap;
       color:var(--muted);
       font-size:.75rem;
-      margin:0 0 14px;
+      margin:0 0 10px;
     }}
     .legend span {{
       display:inline-flex;
@@ -489,7 +496,7 @@ def render_elite_calendar(
       <span><i class="dot" style="background:#ff5b57"></i>Want</span>
       <span><i class="dot" style="background:#4f73ff"></i>Maybe</span>
       <span><i class="dot" style="background:#8d95a6"></i>Don't go</span>
-      <span>Month view shows two events per day, then +more.</span>
+      <span>Month view keeps each day compact and shows +more when needed.</span>
     </div>
     <div id="calendar"></div>
   </div>
@@ -580,7 +587,7 @@ def render_elite_calendar(
         height: "auto",
         fixedWeekCount: false,
         navLinks: true,
-        dayMaxEvents: 2,
+        dayMaxEvents: 3,
         moreLinkClick: "popover",
         nowIndicator: true,
         eventDisplay: "block",
@@ -604,4 +611,4 @@ def render_elite_calendar(
 </html>
 """
 
-    components.html(html, height=790, scrolling=False)
+    components.html(html, height=655, scrolling=False)

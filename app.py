@@ -1188,6 +1188,127 @@ div[data-testid="stVerticalBlockBorderWrapper"]:hover{
 )
 
 
+
+
+# Encore AI Premium UI V3 — visual overrides only. No ranking/data/model logic changes.
+st.markdown(
+    """
+<style>
+/* ===== Encore AI Premium UI V3 ===== */
+:root{
+  --encore-ink:#151923;
+  --encore-muted:#6f7787;
+  --encore-soft:#f5f6f8;
+  --encore-panel:#ffffff;
+  --encore-line:#e7e9ef;
+  --encore-coral:#ff5b57;
+  --encore-coral-soft:#fff2f0;
+  --encore-blue:#526dff;
+  --encore-green:#179c52;
+  --encore-shadow:0 18px 50px rgba(19,25,38,.07);
+}
+html,body,[class*="css"]{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}
+body{background:#f7f7f5!important;color:var(--encore-ink)!important}
+.block-container{max-width:1460px!important;padding:1.15rem 2rem 3rem!important}
+
+/* Sidebar: product navigation, not a form dump */
+[data-testid="stSidebar"]{background:#f4f5f7!important;border-right:1px solid #e2e5eb!important}
+[data-testid="stSidebar"]>div:first-child{padding-top:1.2rem!important}
+.sidebar-brand{font-family:'Bricolage Grotesque',Inter,sans-serif;font-size:1.42rem;font-weight:900;letter-spacing:-.045em;color:#171b26;margin:.15rem 0 1px}
+.sidebar-brand span{color:var(--encore-coral)}
+.sidebar-tagline{font-size:.75rem;line-height:1.35;color:#858c9b;margin:0 0 1rem}
+[data-testid="stSidebar"] label{font-size:.78rem!important;font-weight:750!important;color:#4e5565!important}
+[data-testid="stSidebar"] [data-baseweb="select"]>div,
+[data-testid="stSidebar"] input,
+[data-testid="stSidebar"] [data-baseweb="input"]>div{border-radius:12px!important;border-color:#e0e3e9!important;background:#fff!important}
+
+/* Hero: shorter, sharper, more premium */
+.new-hero{padding:28px 30px!important;border-radius:26px!important;border:1px solid #e7e9ee!important;background:linear-gradient(125deg,#fff 0%,#fff 58%,#fff4f1 100%)!important;box-shadow:var(--encore-shadow)!important;margin-bottom:14px!important}
+.new-hero:before{width:370px!important;height:370px!important;top:-160px!important;right:-80px!important;background:radial-gradient(circle,rgba(255,91,87,.16),transparent 67%)!important}
+.hero-eyebrow{font-size:10px!important;letter-spacing:.18em!important;margin-bottom:10px!important}
+.hero-h1{font-size:40px!important;line-height:1.01!important;max-width:930px!important;margin-bottom:10px!important}
+.hero-sub{font-size:14px!important;max-width:760px!important;margin-bottom:15px!important}
+.hero-context-row{display:flex;gap:8px;flex-wrap:wrap;position:relative;z-index:2;margin-top:12px}
+.hero-context-pill{display:inline-flex;align-items:center;gap:7px;border:1px solid #e5e8ee;background:rgba(255,255,255,.78);backdrop-filter:blur(8px);border-radius:999px;padding:7px 10px;font-size:.76rem;font-weight:800;color:#4d5565}
+.hero-context-pill .hero-dot{width:7px;height:7px;border-radius:99px;background:var(--encore-coral)}
+.hero-feature-grid{display:none!important}
+
+/* Profile + model status */
+.product-profile{border-radius:20px!important;padding:12px 15px!important;box-shadow:0 12px 30px rgba(19,25,38,.05)!important;margin-bottom:10px!important}
+.profile-avatar,.profile-fallback{width:42px!important;height:42px!important}
+.profile-name{font-size:1rem!important}
+.profile-meta{font-size:.76rem!important}
+.model-status-strip{margin:3px 0 12px!important;justify-content:flex-end!important}
+.ranking-pill{padding:6px 10px!important;font-size:.72rem!important;box-shadow:none!important}
+.model-status-detail{font-size:.72rem!important}
+
+/* Tabs read like clean product nav */
+[data-testid="stTabs"] [data-baseweb="tab-list"]{gap:2px!important;border-bottom:1px solid #e6e8ed!important}
+[data-testid="stTabs"] button[role="tab"]{font-size:.82rem!important;font-weight:800!important;padding:9px 12px!important;color:#667080!important}
+[data-testid="stTabs"] button[aria-selected="true"]{color:var(--encore-coral)!important}
+
+/* Featured row */
+.elite-section-row{margin:.8rem 0 .55rem!important}
+.elite-section-title{font-size:1.35rem!important}
+.elite-section-copy{font-size:.82rem!important}
+.top-pick-card{border-radius:18px!important;min-height:270px!important;box-shadow:0 10px 28px rgba(19,25,38,.05)!important}
+.top-pick-image,.top-pick-image-fallback{height:98px!important}
+.top-pick-body{padding:12px 13px 13px!important}
+.top-pick-title{font-size:1rem!important}
+.top-pick-reason{font-size:.75rem!important}
+
+/* Main recommendation cards: compact + clear hierarchy */
+div[data-testid="stVerticalBlockBorderWrapper"]{border-radius:22px!important;border:1px solid #e4e7ed!important;box-shadow:0 12px 34px rgba(19,25,38,.055)!important;background:#fff!important;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease!important}
+div[data-testid="stVerticalBlockBorderWrapper"]:hover{transform:translateY(-1px)!important;box-shadow:0 18px 42px rgba(19,25,38,.08)!important;border-color:#dfe2e9!important}
+.poster-wrap,.poster-fallback,.poster-wrap img{width:154px!important;height:154px!important;min-width:154px!important;max-width:154px!important;min-height:154px!important;max-height:154px!important;border-radius:18px!important}
+.card-topline{margin-bottom:.25rem!important;gap:.55rem!important}
+.rank-chip{font-size:.72rem!important;border-radius:8px!important;padding:.22rem .4rem!important}
+.card-date{font-size:.84rem!important;color:#656e7e!important}
+.elite-card-title{font-size:1.42rem!important;line-height:1.03!important;margin:.03rem 0 .18rem!important}
+.elite-card-meta{font-size:.83rem!important;margin:3px 0 7px!important}
+.elite-pill-row{margin:.32rem 0 .45rem!important;gap:5px!important}
+.elite-pill{padding:5px 8px!important;font-size:.68rem!important}
+.elite-reason{font-size:.84rem!important;line-height:1.42!important;margin:.42rem 0 .6rem!important;padding-left:10px!important;border-left-width:2px!important}
+.card-save-label{font-size:.68rem;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#8b93a1;margin:8px 0 4px}
+.card-secondary-note{font-size:.72rem;color:#8b93a1;margin-top:3px}
+
+/* Primary/secondary actions */
+div[data-testid="stLinkButton"] a,
+div[data-testid="stButton"] button,
+div[data-testid="stDownloadButton"] button{border-radius:12px!important;min-height:38px!important;font-weight:800!important;font-size:.78rem!important}
+div[data-testid="stLinkButton"] a[kind="primary"],div[data-testid="stButton"] button[kind="primary"]{background:var(--encore-coral)!important;border-color:var(--encore-coral)!important;color:#fff!important;box-shadow:0 7px 15px rgba(255,91,87,.18)!important}
+
+/* Feedback is a visible segmented decision, never hidden in More */
+div[data-testid="stSegmentedControl"]{width:100%!important;margin-top:1px!important}
+div[data-testid="stSegmentedControl"] [role="radiogroup"]{width:100%!important;background:#f5f6f8!important;border:1px solid #e6e8ed!important;border-radius:13px!important;padding:3px!important;gap:3px!important}
+div[data-testid="stSegmentedControl"] label{flex:1 1 0!important;justify-content:center!important;border-radius:10px!important;min-height:34px!important;font-size:.76rem!important;font-weight:800!important}
+div[data-testid="stSegmentedControl"] button{flex:1 1 0!important;border-radius:10px!important;min-height:34px!important;font-size:.76rem!important;font-weight:800!important}
+div[data-testid="stSegmentedControl"] [aria-checked="true"],div[data-testid="stSegmentedControl"] [aria-pressed="true"]{background:#171b26!important;color:#fff!important;box-shadow:0 4px 10px rgba(17,24,39,.14)!important}
+
+/* Expanders + filters */
+[data-testid="stExpander"]{border-radius:14px!important;border-color:#e5e8ee!important;background:#fff!important}
+.filter-panel-title,.quick-filter-title{font-size:.68rem!important;letter-spacing:.1em!important;color:#8b93a1!important}
+[data-testid="stSelectbox"] [data-baseweb="select"]>div,[data-testid="stTextInput"] input{border-radius:11px!important;background:#f7f8fa!important;border-color:#e5e7ed!important}
+
+/* Behind the scenes feels like a product console */
+[data-testid="stDataFrame"]{border:1px solid #e5e8ee!important;border-radius:14px!important;overflow:hidden!important}
+[data-testid="stMetric"]{background:#fff;border:1px solid #e7e9ee;border-radius:16px;padding:11px 13px}
+[data-testid="stMetricValue"]{font-family:'Bricolage Grotesque',Inter,sans-serif!important;letter-spacing:-.03em!important}
+
+/* Mobile */
+@media(max-width:900px){
+  .block-container{padding:1rem .85rem 2.5rem!important}
+  .new-hero{padding:22px 20px!important}.hero-h1{font-size:31px!important}
+  .poster-wrap,.poster-fallback,.poster-wrap img{width:116px!important;height:116px!important;min-width:116px!important;max-width:116px!important;min-height:116px!important;max-height:116px!important}
+  .elite-card-title{font-size:1.14rem!important}
+  .model-status-detail{display:none!important}
+}
+</style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
 # ---------------- Formatting helpers ----------------
 def format_event_date(value):
     if not value:
@@ -1217,19 +1338,26 @@ def format_when(event):
 
 
 def render_hero(city: str, state: str, radius: int, start_date: str, end_date: str, keyword: str = "") -> None:
-    st.markdown('''
-    <div class="new-hero">
-      <div class="hero-eyebrow">Concert discovery, personalized</div>
-      <div class="hero-h1">Find concerts that actually match <span style="color:#ff5954;">your taste.</span></div>
-      <div class="hero-sub">Connect Spotify, choose a city, and get a short list of shows worth caring about — with clear reasons, a personal playlist, and help planning the night.</div>
-      <div class="hero-feature-grid">
-        <div class="hero-feature"><strong>Personalized by Spotify</strong><span>Your artists, tracks, and listening patterns.</span></div>
-        <div class="hero-feature"><strong>Ranked by music fit</strong><span>Direct matches plus relevant discoveries.</span></div>
-        <div class="hero-feature"><strong>Save and plan the night</strong><span>Shortlist shows, compare picks, and build a plan.</span></div>
-      </div>
-    </div>
-    ''', unsafe_allow_html=True)
-
+    date_label = f"{format_event_date(start_date)} → {format_event_date(end_date)}"
+    search_label = str(keyword or "").strip()
+    keyword_pill = (
+        f'<span class="hero-context-pill">Search: {escape(search_label)}</span>'
+        if search_label else ""
+    )
+    st.markdown(
+        f'''<div class="new-hero">
+          <div class="hero-eyebrow">Encore AI · personalized live music</div>
+          <div class="hero-h1">Your next favorite night out, <span style="color:#ff5b57;">ranked for you.</span></div>
+          <div class="hero-sub">Encore turns your Spotify taste into a complete local concert feed — direct artist matches, smart discoveries, saved shows, and a plan for the night.</div>
+          <div class="hero-context-row">
+            <span class="hero-context-pill"><span class="hero-dot"></span>{escape(str(city))}, {escape(str(state))}</span>
+            <span class="hero-context-pill">{int(radius)} mile radius</span>
+            <span class="hero-context-pill">{escape(date_label)}</span>
+            {keyword_pill}
+          </div>
+        </div>''',
+        unsafe_allow_html=True,
+    )
 
 def render_profile_header(user: Dict[str, Any], top_artists: List[Dict[str, Any]]) -> None:
     name = str(user.get("display_name") or "Spotify listener")
@@ -1661,15 +1789,16 @@ def render_event_card(event: Dict[str, Any], idx: int, section: str, user, sessi
             current_action = "want_to_go"
         elif "maybe" in badge_text:
             current_action = "maybe"
+        elif "not" in badge_text or "hidden" in badge_text:
+            current_action = "not_for_me"
 
     title = event.get("event_name") or "Untitled event"
     venue_line = f"{event.get('venue') or 'Venue TBD'} · {event.get('city') or ''}, {event.get('state') or ''}".strip(" ·,")
     when = format_when(event)
-    why = elite_compact_reason(event, 220)
+    why = elite_compact_reason(event, 205)
     links = event_links(event)
     direct = int(event.get("has_direct_artist_match") or 0) == 1
     match_label = "Direct artist" if direct else "Discovery"
-    saved_label = event_status_from_action(current_action) if current_action else ""
 
     spotify_links = event.get("artist_spotify_urls") or []
     spotify_target_url = event.get("spotify_url") or _cc_spotify_url(event)
@@ -1679,9 +1808,15 @@ def render_event_card(event: Dict[str, Any], idx: int, section: str, user, sessi
         spotify_label = f"Spotify · {spotify_links[0].get('artist') or 'Artist'}"
 
     reason_key = f"reason_{section}_{session_id}_{event_id}_{idx}"
+    action_to_label = {
+        "want_to_go": "Want",
+        "maybe": "Maybe",
+        "not_for_me": "Not for me",
+    }
+    label_to_action = {value: key for key, value in action_to_label.items()}
 
     with st.container(border=True):
-        poster_col, content_col = st.columns([0.20, 0.80], vertical_alignment="top")
+        poster_col, content_col = st.columns([0.17, 0.83], vertical_alignment="top")
         with poster_col:
             if event.get("image_url"):
                 st.markdown(
@@ -1704,63 +1839,30 @@ def render_event_card(event: Dict[str, Any], idx: int, section: str, user, sessi
                 f'<span class="elite-pill elite-pill-score">{escape(_cc_match_score_label(event))}</span>',
                 f'<span class="elite-pill {"elite-pill-direct" if direct else "elite-pill-discovery"}">{escape(match_label)}</span>',
             ]
-            if saved_label and saved_label != "Saved":
-                pills.append(f'<span class="elite-pill elite-pill-saved">{escape(saved_label)}</span>')
+            price_label = elite_price_text(event)
+            if price_label:
+                pills.append(f'<span class="elite-pill">{escape(price_label)}</span>')
             st.markdown(
                 '<div class="elite-pill-row">' + "".join(pills) + '</div>'
                 f'<div class="elite-reason">{escape(why)}</div>',
                 unsafe_allow_html=True,
             )
 
-            primary = st.columns([1.18, 1.0, 1.0, 1.0, 0.78])
-            with primary[0]:
+            action_cols = st.columns([1.15, 1.0, 1.0, 1.05])
+            with action_cols[0]:
                 if links:
                     st.link_button("Tickets", links[0], type="primary", use_container_width=True)
                 else:
                     st.button(
-                        "Tickets",
+                        "Tickets unavailable",
                         key=f"no_ticket_{section}_{session_id}_{event_id}_{idx}",
                         disabled=True,
                         use_container_width=True,
                     )
 
-            with primary[1]:
+            with action_cols[1]:
                 if st.button(
-                    "Want" if current_action != "want_to_go" else "✓ Want",
-                    key=f"want_{section}_{session_id}_{event_id}_{idx}",
-                    type="primary" if current_action == "want_to_go" else "secondary",
-                    use_container_width=True,
-                ):
-                    save_feedback_action(
-                        user, session_id, event, "want_to_go",
-                        rank_position=idx,
-                        feedback_reasons=_feedback_reason_value(reason_key),
-                    )
-                    overrides[event_id] = "want_to_go"
-                    hidden_ids.discard(event_id)
-                    st.toast("Added to My Shows · Want")
-                    st.rerun(scope="fragment")
-
-            with primary[2]:
-                if st.button(
-                    "Maybe" if current_action != "maybe" else "✓ Maybe",
-                    key=f"maybe_{section}_{session_id}_{event_id}_{idx}",
-                    type="primary" if current_action == "maybe" else "secondary",
-                    use_container_width=True,
-                ):
-                    save_feedback_action(
-                        user, session_id, event, "maybe",
-                        rank_position=idx,
-                        feedback_reasons=_feedback_reason_value(reason_key),
-                    )
-                    overrides[event_id] = "maybe"
-                    hidden_ids.discard(event_id)
-                    st.toast("Added to My Shows · Maybe")
-                    st.rerun(scope="fragment")
-
-            with primary[3]:
-                if st.button(
-                    "Plan",
+                    "Plan night",
                     key=f"plan_{section}_{session_id}_{event_id}_{idx}",
                     use_container_width=True,
                 ):
@@ -1768,45 +1870,60 @@ def render_event_card(event: Dict[str, Any], idx: int, section: str, user, sessi
                     st.session_state.plan_source_request = "Recommended list"
                     st.toast("Ready in Copilot → Plan a Night")
 
-            with primary[4]:
-                with st.popover("More"):
-                    st.download_button(
-                        "Add to calendar",
-                        data=build_calendar_ics(event),
-                        file_name=_cc_calendar_filename(event),
-                        mime="text/calendar",
-                        key=f"calendar_{section}_{session_id}_{event_id}_{idx}",
-                        use_container_width=True,
-                    )
-                    st.link_button(spotify_label, spotify_target_url, use_container_width=True)
+            with action_cols[2]:
+                st.download_button(
+                    "Calendar",
+                    data=build_calendar_ics(event),
+                    file_name=_cc_calendar_filename(event),
+                    mime="text/calendar",
+                    key=f"calendar_{section}_{session_id}_{event_id}_{idx}",
+                    use_container_width=True,
+                    on_click="ignore",
+                )
 
-                    if st.button(
-                        "Not for me",
-                        key=f"no_{section}_{session_id}_{event_id}_{idx}",
-                        use_container_width=True,
-                    ):
-                        save_feedback_action(
-                            user, session_id, event, "not_for_me",
-                            rank_position=idx,
-                            feedback_reasons=_feedback_reason_value(reason_key),
-                        )
-                        overrides[event_id] = "not_for_me"
-                        hidden_ids.add(event_id)
-                        st.toast("Hidden from recommendations · Undo from My Shows")
-                        st.rerun(scope="fragment")
+            with action_cols[3]:
+                st.link_button(
+                    spotify_label if len(str(spotify_label)) <= 24 else "Spotify",
+                    spotify_target_url,
+                    use_container_width=True,
+                )
 
-                    if current_action and st.button(
-                        "Clear saved status",
-                        key=f"clear_{section}_{session_id}_{event_id}_{idx}",
-                        use_container_width=True,
-                    ):
-                        clear_feedback_preference(user.get("user_id", "unknown_user"), event.get("event_id"))
-                        overrides.pop(event_id, None)
-                        hidden_ids.discard(event_id)
-                        st.toast("Saved status cleared")
-                        st.rerun(scope="fragment")
+            st.markdown('<div class="card-save-label">Your call</div>', unsafe_allow_html=True)
+            feedback_choice = st.segmented_control(
+                "Recommendation feedback",
+                ["Want", "Maybe", "Not for me"],
+                default=action_to_label.get(current_action),
+                key=f"feedback_choice_{section}_{session_id}_{event_id}_{idx}",
+                selection_mode="single",
+                label_visibility="collapsed",
+                width="stretch",
+            )
+            selected_action = label_to_action.get(feedback_choice)
 
-            with st.expander("Why this match"):
+            if selected_action and selected_action != current_action:
+                save_feedback_action(
+                    user,
+                    session_id,
+                    event,
+                    selected_action,
+                    rank_position=idx,
+                    feedback_reasons=_feedback_reason_value(reason_key),
+                )
+                overrides[event_id] = selected_action
+                current_action = selected_action
+
+                if selected_action == "not_for_me":
+                    hidden_ids.add(event_id)
+                    st.toast("Not for me — hidden from Discover. You can restore it in My Shows → Hidden.")
+                    st.rerun(scope="fragment")
+                else:
+                    hidden_ids.discard(event_id)
+                    st.toast("Saved to My Shows · " + action_to_label[selected_action])
+
+            if current_action in {"want_to_go", "maybe"}:
+                st.caption("Selected: " + action_to_label[current_action] + " · choose another option anytime to update it.")
+
+            with st.expander("Why Encore picked this"):
                 reasons = trust_reasons(event)
                 detail_columns = st.columns(3)
                 signals = _cc_signal_summary(event)
@@ -1828,7 +1945,11 @@ def render_event_card(event: Dict[str, Any], idx: int, section: str, user, sessi
 
 # ---------------- Sidebar ----------------
 with st.sidebar:
-    st.header("Discover")
+    st.markdown(
+        '<div class="sidebar-brand">Encore <span>AI</span></div>'
+        '<div class="sidebar-tagline">Concert intelligence built around your taste.</div>',
+        unsafe_allow_html=True,
+    )
     profile_mode = st.radio("Music profile", ["Spotify login", "Demo profile"], index=0)
     city = st.selectbox("City", CITY_OPTIONS, index=0, accept_new_options=True, help="Start typing to search or add a city.")
     inferred_state = infer_state_for_city(city, "TX")
