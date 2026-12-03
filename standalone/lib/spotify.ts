@@ -60,7 +60,7 @@ async function exchange(input: Record<string, string>, old?: Token): Promise<Tok
 
 async function spotifyGet(path: "me" | "me/top/artists?limit=10", token: Token) {
   const response = await fetch("https://api.spotify.com/v1/" + path, { headers: { Authorization: "Bearer " + token.access_token }, cache: "no-store", signal: AbortSignal.timeout(7000) });
-  if (!response.ok) throw new ServiceError(response.status === 403 ? "This Spotify account is outside the app’s allowed access." : "Spotify profile is temporarily unavailable.", 502);
+  if (!response.ok) throw new ServiceError(response.status === 403 ? "This Spotify account is outside the app’s allowed access." : "Spotify profile is temporarily unavailable.", response.status === 403 ? 403 : 502);
   return response.json();
 }
 

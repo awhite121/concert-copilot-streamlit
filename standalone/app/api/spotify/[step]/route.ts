@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { authorize, connectSpotify, spotifyReady } from "../../../../lib/spotify";
+import { ServiceError } from "../../../../lib/catalog";
 import { publicUrl } from "../../../../lib/request";
 import { session } from "../../../../lib/store";
 
@@ -35,7 +36,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ step
     const code = url.searchParams.get("code");
     if (!state || !verifier || !current || key !== current.key || !code || !sameValue(state, url.searchParams.get("state") || "")) return finish("failed");
     try { await connectSpotify(code, verifier); return finish("connected"); }
-    catch { return finish("failed"); }
+    catch (error) { return finish(error instanceof ServiceError && error.status === 403 ? "restricted" : "failed"); }
   }
   return NextResponse.json({ error: "Unknown operation." }, { status: 404 });
 }

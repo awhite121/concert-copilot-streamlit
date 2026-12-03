@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, AudioLines, Bookmark, CalendarDays, Check, ChevronDown, CircleHelp, Clock, Compass, Heart, MapPin, Music2, Search as SearchIcon, SlidersHorizontal, Sparkles, Ticket, UserRound, X } from "lucide-react";
 import { DateTime } from "luxon";
 import {
-  dateLabel, dateRange, defaultSearch, emptyPersonal, featured, genres, localClock, marketFor, markets,
+  dateLabel, dateRange, defaultSearch, emptyPersonal, featured, genres, localClock, marketFor, marketSchema, markets,
   markForShow, passReasons, priceLabel, rank, type Action, type Bootstrap, type Genre, type MarketId, type Mark, type Personal, type Ranked, type Search, type Show,
 } from "../lib/domain";
+import { publicShowPath, returningSearch, setFollow, type FollowTarget } from "../lib/following";
+import FollowControls from "./follow-controls";
+import FollowingShows from "./following-shows";
 import ShowCalendar from "./show-calendar";
 
 type Tab = "Discover" | "Saved" | "Calendar" | "Profile";
@@ -125,7 +128,7 @@ function Card({ show, mark, open, plan, act, hero = false }: {
   </article>;
 }
 
-export default function Encore() {
+export default function Encore({ lineup }: { lineup: ReactNode }) {
   const [account, setAccount] = useState<Bootstrap>(initial);
   const [mode, setMode] = useState<"intro" | "demo" | "manual">("intro");
   const [tab, setTab] = useState<Tab>("Discover");
@@ -144,9 +147,12 @@ export default function Encore() {
   const [venue, setVenue] = useState("");
   const [day, setDay] = useState("");
   const [genre, setGenre] = useState("");
+  const [savedView, setSavedView] = useState<"shows" | "following">("shows");
+  const [detailMarket, setDetailMarket] = useState<MarketId>("austin");
   const [savedFilter, setSavedFilter] = useState("save");
   const [past, setPast] = useState(false);
   const searchRequest = useRef<AbortController | undefined>(undefined);
+  const bootstrapRequest = useRef<Promise<Bootstrap> | undefined>(undefined);
   const currentMode = useRef(mode);
   const pending = useRef(false);
   const demo = mode === "demo";
@@ -158,6 +164,8 @@ export default function Encore() {
     searchRequest.current = controller;
     setBusy(true); setError(""); setResult(undefined); setApplied(next); setShowLimit(18); setLocalOnly(false); setVenue(""); setGenre(""); setDay("");
     try {
+      await bootstrapRequest.current?.catch(() => undefined);
+      if (controller.signal.aborted) return;
       const data = await api<Catalog>("search", next, controller.signal);
       if (!controller.signal.aborted && searchRequest.current === controller) {
         setResult(data);
@@ -178,9 +186,13 @@ export default function Encore() {
     if (status) {
       window.history.replaceState({}, "", "/");
       if (status === "connected") setNotice({ text: "Spotify connected. See your top artists in Profile." });
-      else setNotice({ text: status === "unconfigured" ? "Spotify is unavailable here. You can continue without Spotify." : "Spotify couldn’t connect. Check app access or continue without Spotify." });
+      else setNotice({ text: status === "unconfigured" ? "Spotify is unavailable here. You can continue without Spotify." : status === "restricted" ? "Spotify access is invite-only. You can follow artists, save concerts, and plan your night here." : "Spotify couldn’t connect. Live concert discovery is available below." });
     }
-    const prior = status === "connected" ? "manual" : localStorage.getItem("encore-mode");
+    const city = marketSchema.safeParse(requested.get("city"));
+    const sharedId = city.success ? requested.get("show") : null;
+    const prior = requested.get("home") === "1" ? "intro" : status || city.success ? "manual" : localStorage.getItem("encore-mode");
+    if (requested.get("home") === "1") localStorage.setItem("encore-mode", "intro");
+    else if (status || city.success) localStorage.setItem("encore-mode", "manual");
     let demoState: Personal | undefined;
     try { demoState = JSON.parse(localStorage.getItem("encore-demo") || "null") || undefined; } catch { /* Local demo state is optional. */ }
     if (demoState) setAccount(previous => ({ ...previous, demo: demoState! }));
@@ -188,13 +200,19 @@ export default function Encore() {
       currentMode.current = prior;
       setMode(prior);
     }
-    api<Bootstrap>("session", {}).then(data => {
+    bootstrapRequest.current ??= api<Bootstrap>("session", {});
+    bootstrapRequest.current.then(data => {
       if (!mounted) return;
       setAccount(previous => ({ ...data, demo: previous.demo }));
       if (currentMode.current === "manual" && prior) {
-        const next = data.personal.lastSearch || defaultSearch(data.personal.taste.market);
+        const next = city.success ? defaultSearch(city.data) : returningSearch(data.personal);
         setQuery(next);
-        if (data.live && searchRequest.current == null) void run(next);
+        if (searchRequest.current == null) void run(next);
+        if (sharedId && city.success) {
+          void api<Show>("event", { id: sharedId, market: city.data }).then(show => {
+            if (mounted && currentMode.current === "manual") { setOpen(show); setDetailMarket(city.data); setPlannerOnOpen(requested.get("plan") === "1"); }
+          }).catch(() => { if (mounted) setNotice({ text: "That listing is unavailable. Browse upcoming shows below." }); });
+        }
       }
     }).catch(() => {});
     if (prior === "demo") {
@@ -217,10 +235,15 @@ export default function Encore() {
       const next = defaultSearch("austin", true);
       setQuery(next); void run(next);
     } else if (nextMode === "manual") {
-      const next = account.personal.lastSearch || defaultSearch(account.personal.taste.market);
+      const next = returningSearch(account.personal);
       setQuery(next); void run(next);
     }
     window.scrollTo(0, 0);
+  }
+
+  function goHome() {
+    window.history.replaceState({}, "", "/");
+    enter("intro");
   }
 
   function navigate(next: Tab) { setOpen(undefined); setCopilot(undefined); setTab(next); window.scrollTo(0, 0); }
@@ -265,16 +288,23 @@ export default function Encore() {
   if (sort === "soon") rest.sort((a, b) => a.date.localeCompare(b.date) || (a.time || "99").localeCompare(b.time || "99"));
   const marks = Object.values(personal.marks);
   const selected = open ? rank([open], personal, applied || query)[0] : undefined;
-  const openShow = (show: Show, plan = false) => { setPlannerOnOpen(plan); setOpen(show); };
-  const card = (show: Ranked, hero = false) => <Card key={show.id} show={show} mark={markForShow(personal.marks, show)} hero={hero} open={() => openShow(show)} plan={() => openShow(show, true)}
+  const openShow = (show: Show, plan = false, market = (applied || query).market) => { setPlannerOnOpen(plan); setDetailMarket(market); setOpen(show); };
+  async function changeFollow(target: FollowTarget, active: boolean) {
+    const taste = demo ? setFollow(personal.taste, target, active) : await api<Personal["taste"]>("follow", { ...target, active });
+    const key = demo ? "demo" : "personal";
+    if (demo) localStorage.setItem("encore-demo", JSON.stringify({ ...personal, taste }));
+    setAccount(previous => ({ ...previous, [key]: { ...previous[key], taste } }));
+  }
+  const card = (show: Ranked, hero = false, market = (applied || query).market) => <Card key={show.id} show={show} mark={markForShow(personal.marks, show)} hero={hero} open={() => openShow(show, false, market)} plan={() => openShow(show, true, market)}
     act={(action, reason) => void feedback(show, markForShow(personal.marks, show)?.action === action ? undefined : action, reason)}/>;
   const fromMarks = (entries: Mark[]) => rank(entries.map(m => m.event), personal, applied || query);
 
   return <>
     <header className="top"><div className="shell topInner">
-      <button className="brand" onClick={() => mode === "intro" ? undefined : navigate("Discover")}><span className="brandMark"><AudioLines size={21}/></span>encore<span className="brandDot">.</span></button>
+      <button className="brand" aria-label="Encore home" onClick={goHome}><span className="brandMark"><AudioLines size={21}/></span>encore<span className="brandDot">.</span></button>
       {mode !== "intro" ? <nav aria-label="Main navigation">{tabs.map(({ name, icon: Icon }) => <button key={name} aria-current={tab === name ? "page" : undefined} onClick={() => navigate(name)}><Icon size={19}/><span>{name}</span></button>)}<button className="assistantNav" onClick={() => setCopilot({})}><Sparkles size={19}/><span>AI Assistant</span></button></nav> : <span className="brandCaption">THE CONCERT FINDER</span>}
-      {mode !== "intro" && <button className="topMode" onClick={() => enter(demo ? "manual" : "demo")}>{demo ? "Exit demo" : "Try the demo"} <ArrowUpRight size={15}/></button>}
+      {mode !== "intro" && <button className="secondary" onClick={goHome}>Home</button>}
+      {demo && <button className="topMode" onClick={() => enter("manual")}>Exit demo <ArrowUpRight size={15}/></button>}
     </div></header>
     {mode === "intro" ? <main className="shell landing">
       <section className="intro">
@@ -284,13 +314,13 @@ export default function Encore() {
           <p>Find concerts that fit your taste, save the ones you love, and make a night of it.</p>
           <div className="entryActions">
             <button className="primary" onClick={() => enter("manual")}>Browse live shows <ArrowRight size={17}/></button>
-            <a className="secondary button" href="/api/spotify/start"><Music2 size={19}/> Connect Spotify <ArrowUpRight size={17}/></a>
+            <a className="secondary button" href="/api/spotify/start"><Music2 size={19}/> {account.connected ? "Reconnect Spotify" : "Connect Spotify"} <ArrowUpRight size={17}/></a>
           </div>
           <button className="skip" onClick={() => enter("demo")}>Try the demo <ArrowRight size={16}/></button>
         </div>
         <div className="introArt" role="img" aria-label="Concert crowd beneath warm amber stage lights"/>
       </section>
-      <footer className="landingFoot"><span><Compass size={17}/> Discover shows</span><span><Heart size={17}/> Save your favorites</span><span><MapPin size={17}/> Plan the night</span></footer>
+      {lineup}
     </main> : <main className="shell appMain">
       {demo && <div className="demoBand"><span><span className="liveDot"/> Demo mode</span><span>Fictional shows · activity stays in this browser</span></div>}
       {tab === "Discover" && <>
@@ -298,7 +328,8 @@ export default function Encore() {
           <div className="kicker"><span/> CONCERT DISCOVERY</div>
           <h1>Find your next <em>show.</em></h1>
           <p>Pick a city, set your dates, and see what’s on.</p>
-          <button className="secondary heroCopilot" onClick={() => setCopilot({})}><Sparkles size={17}/> Ask the AI Assistant</button>
+          <div className="inlineActions"><a className="secondary button heroCopilot" href="/api/spotify/start"><Music2 size={17}/> {account.connected ? "Reconnect Spotify" : "Connect Spotify"}</a><button className="secondary heroCopilot" onClick={() => setCopilot({})}><Sparkles size={17}/> Ask the AI Assistant</button>
+            <button className="secondary heroCopilot" onClick={() => { setSavedView("following"); navigate("Saved"); }}><Heart size={17}/> Following</button></div>
         </section>
         <form className="searchPanel" onSubmit={e => { e.preventDefault(); void run(query); }}>
           <div className="searchGrid">
@@ -337,18 +368,21 @@ export default function Encore() {
       </>}
       {tab === "Saved" && <section className="innerPage">
         <div className="kicker"><span/> YOUR LINEUP</div><h1>Saved <em>shows.</em></h1>
+        <div className="calendarViews"><button className="secondary" aria-pressed={savedView === "shows"} onClick={() => setSavedView("shows")}>My shows</button>
+        <button className="secondary" aria-pressed={savedView === "following"} onClick={() => setSavedView("following")}>Following</button></div>
+        {savedView === "following" ? <FollowingShows personal={personal} demo={demo} manage={() => navigate("Profile")} card={(show, market) => card(show, false, market)}/> : <>
         <div className="viewFilters"><label>Show status<select value={savedFilter} onChange={e => setSavedFilter(e.target.value)}><option value="save">Saved</option><option value="maybe">Maybe</option><option value="hide">Hidden</option><option value="attended">Attended</option></select></label>
         <label>When<select value={past ? "past" : "upcoming"} onChange={e => setPast(e.target.value === "past")}><option value="upcoming">Upcoming</option><option value="past">Past</option></select></label></div>
         {(() => { const shown = fromMarks(marks.filter(m => (savedFilter === "attended" ? m.attendedAt : m.action === savedFilter)
           && (savedFilter === "attended" || savedFilter === "hide" || (m.event.date < DateTime.now().setZone(m.event.zone).toISODate()!) === past)));
           return shown.length ? <div className="cardGrid">{shown.map(s => card(s))}</div> : <div className="state"><Bookmark/><h2>No shows here yet</h2><button className="secondary" onClick={() => navigate("Discover")}>Discover shows</button></div>;
-        })()}
+        })()}</>}
       </section>}
-      {tab === "Calendar" && <ShowCalendar key={mode} marks={marks} results={ranked} zone={marketFor(query.market).zone} open={openShow} plan={show => openShow(show, true)} download={downloadCalendar}/>}
+      {tab === "Calendar" && <ShowCalendar demo={demo} key={mode} marks={marks} results={ranked} zone={marketFor(query.market).zone} open={openShow} plan={show => openShow(show, true)} download={downloadCalendar}/>}
       {tab === "Profile" && <Profile personal={personal} demo={demo} connected={account.connected} notify={text => setNotice({ text })} update={value => setAccount(p => ({ ...p, [demo ? "demo" : "personal"]: value }))} refresh={() => void api<Bootstrap>("session", {}).then(value => setAccount(p => ({ ...value, demo: p.demo })))}/>}
     </main>}
     {notice && <div className="toast" role="status"><span>{notice.text}</span>{notice.undo && <button onClick={notice.undo}>Undo</button>}<button aria-label="Dismiss message" onClick={() => setNotice(undefined)}><X size={17}/></button></div>}
-    {selected && <ShowDialog key={selected.id + String(plannerOnOpen)} startPlanning={plannerOnOpen} show={selected} mark={markForShow(personal.marks, selected)} close={() => setOpen(undefined)} act={(action, reason, attendance) => void feedback(selected, action, reason, attendance)} demo={demo} search={applied || query} ask={() => { setOpen(undefined); setCopilot({ event: selected }); }}/>}
+    {selected && <ShowDialog key={selected.id + String(plannerOnOpen)} startPlanning={plannerOnOpen} show={selected} mark={markForShow(personal.marks, selected)} close={() => setOpen(undefined)} act={(action, reason, attendance) => void feedback(selected, action, reason, attendance)} demo={demo} search={{ ...(applied || query), market: detailMarket }} taste={personal.taste} follow={changeFollow} ask={() => { setOpen(undefined); setCopilot({ event: selected }); }}/>}
     {copilot && <CopilotDialog event={copilot.event} search={applied || query} demoIds={demo ? marks.filter(m => m.action === "save" || m.action === "maybe").map(m => m.event.id) : []} close={() => setCopilot(undefined)} open={(event, plan) => { setCopilot(undefined); openShow(event, plan); }}/>}
   </>;
 }
@@ -359,7 +393,6 @@ function Profile({ personal, demo, connected, notify, update, refresh }: {
 }) {
   const [taste, setTaste] = useState(personal.taste);
   const [artist, setArtist] = useState("");
-  const [localOnly, setLocalOnly] = useState(false);
   const [venue, setVenue] = useState("");
   const [matches, setMatches] = useState<Personal["taste"]["artists"]>([]);
   const [spotify, setSpotify] = useState<{ name: string; artists: { name: string; url?: string }[] }>();
@@ -400,8 +433,8 @@ function Profile({ personal, demo, connected, notify, update, refresh }: {
         <button className="primary" type="submit">Save taste preferences</button>
       </form>
       <section className="panel">
-        <h2>Spotify</h2><p>{demo ? "You are exploring a preset demo profile." : connected ? "Spotify is connected. Your listening profile is displayed here when you request it." : "Connect Spotify to view your top artists."}</p>
-        {!demo && !connected && <a className="secondary button" href="/api/spotify/start"><Music2 size={17}/> Connect Spotify</a>}
+        <h2>Spotify</h2><p>{demo ? "You are exploring a preset demo profile." : connected ? "Spotify is connected. Your listening profile is displayed here when you request it." : "Spotify listening profiles are available for invited accounts. Anyone can follow artists and venues in Encore."}</p>
+        <a className="secondary button" href="/api/spotify/start"><Music2 size={17}/> {connected ? "Reconnect Spotify" : "Connect Spotify"}</a>
         {!demo && connected && <div className="inlineActions">
           <button className="secondary" disabled={loading} onClick={async () => {
             setLoading(true);
@@ -427,7 +460,8 @@ function downloadCalendar(event: Show) {
 
 type Plan = { shareToken?: string; title: string; steps: { time?: string; title: string; note?: string }[]; notes: string[]; directions?: string; alternative?: { title: string; steps: { time?: string; title: string; note?: string }[]; directions?: string } };
 
-function ShowDialog({ show, mark, close, act, demo, search, ask, startPlanning }: {
+function ShowDialog({ show, mark, close, act, demo, search, ask, startPlanning, taste, follow }: {
+  taste: Personal["taste"]; follow: (target: FollowTarget, active: boolean) => Promise<void>;
   show: Ranked; mark?: Mark; close: () => void; act: (action?: Action, reason?: string, attendance?: boolean) => void; demo: boolean; search: Search; ask: () => void; startPlanning: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -464,6 +498,8 @@ function ShowDialog({ show, mark, close, act, demo, search, ask, startPlanning }
       <p>{priceLabel(show)} {show.price && `· ${show.price.source || show.source}`}</p>
       {["canceled", "postponed", "rescheduled"].includes(show.status) && <p className="callout">Event status: {show.status}. Check the original listing for updates.</p>}
       {show.description && <p>{show.description}</p>}
+      <FollowControls show={show} taste={taste} change={follow}/>
+      {publicShowPath(show, search.market) && <a className="textLink permalink" href={publicShowPath(show, search.market)} target="_blank" rel="noreferrer">Open shareable concert page <ArrowUpRight size={14}/></a>}
       <h3>Why this fits</h3><ul>{show.reasons.map(why => <li key={why}>{why}</li>)}</ul>
       {show.presale?.map(entry => <p key={entry.name + entry.start}><strong>Presale {entry.name}</strong> {entry.start && DateTime.fromISO(entry.start).setZone(show.zone).toFormat("MMM d, h:mm a")} {entry.end && "to " + DateTime.fromISO(entry.end).setZone(show.zone).toFormat("MMM d, h:mm a")} {(entry.url || show.tickets) && <a href={entry.url || show.tickets} target="_blank" rel="noreferrer">{entry.url ? "Presale details" : "Original listing"}</a>}</p>)}
       <div className="inlineActions">

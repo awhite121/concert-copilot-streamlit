@@ -6,9 +6,10 @@ import { askSchema, guidedCopilot, modelCopilot } from "../../../lib/copilot";
 import { sameOrigin } from "../../../lib/request";
 import { activeCatalogProviders, ServiceError } from "../../../lib/catalog";
 import { emptyPersonal, genreSchema, marketSchema, normalize, passReasons, rankerVersion, searchSchema, type Mark } from "../../../lib/domain";
-import { bindSession, publishNight, databaseReady, limitRequests, readAccount, session, updateAccount } from "../../../lib/store";
+import { bindSession, calendarAccess, publishNight, databaseReady, limitRequests, readAccount, session, updateAccount } from "../../../lib/store";
 import { spotifyProfile, spotifyReady } from "../../../lib/spotify";
 
+import { setFollow } from "../../../lib/following";
 import { prepareNight, unpackNight } from "../../../lib/shared-night";
 
 export const maxDuration = 60;
@@ -44,6 +45,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ ope
       const search = searchSchema.parse(input);
       return json(await searchConcerts(search, owner, true));
     }
+    if (operation === "calendar-access") {
+      const { action } = z.object({ action: z.enum(["status", "enable", "disable"]) }).parse(input);
+      const token = await calendarAccess(owner, action);
+      return json({ path: token ? "/api/subscriptions/" + token + ".ics" : null });
+    }
     if (operation === "remember") {
       const search = searchSchema.parse(input);
       if (!databaseReady || search.demo) return json({ ok: true });
@@ -72,6 +78,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ ope
           journal: [...prev.journal, { eventId: event.id, at: now, action, reason: reasonValue, attendance, context, version: rankerVersion }] };
       });
       return json({ mark: account.personal.marks[event.id] });
+    }
+    if (operation === "follow") {
+      const { active, ...target } = z.object({ kind: z.enum(["artist", "venue"]), name: z.string().trim().min(1).max(100), active: z.boolean() }).parse(input);
+      const account = await updateAccount(owner, previous => {
+        const taste = setFollow(previous.personal.taste, target, active);
+        if (taste === previous.personal.taste) return previous;
+        if (taste.artists.length > 40 || taste.venues.length > 30) throw new ServiceError("Your following list is full. Remove a favorite in Profile first.", 400);
+        return { ...previous, personal: { ...previous.personal, taste } };
+      });
+      return json(account.personal.taste);
     }
     if (operation === "taste") {
       const taste = tasteInput.parse(input);

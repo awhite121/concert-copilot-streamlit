@@ -214,3 +214,31 @@ nav .assistantNav{color:var(--accent);background:#2c2316;border:1px solid #59422
 .sharedNight .itinerary {margin:2rem 0}
 .venueToggle {display:inline-flex;align-items:center;gap:.35rem;border:1px solid #625642;border-radius:.5rem;padding:.35rem .65rem;color:inherit;background:transparent}
 .venueToggle[aria-pressed=true] {color:#17130c;background:#f6bd64}
+
+.cityGuide {margin:38px 0 64px}
+.guideHeading,.followHeading,.followSummary {display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.guideHeading {margin-bottom:18px}
+.guideHeading>a,.followSummary button,.permalink {display:inline-flex;gap:5px;align-items:center}
+.guideDate,.guideShow small {color:var(--accent);font-weight:650}
+.guidePreview {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.guideShow {color:var(--ink);text-decoration:none;min-width:0}
+.guideShow:hover strong,.guideShow:focus-visible strong {color:var(--accent)}
+.guideShow strong,.guideShow span,.guideShow small {display:block}
+.guideShow strong {font-size:1.2rem;line-height:1.2;margin:4px 0}
+.guideShow span,.followSummary,.followHeading p {color:var(--muted)}
+.guideImage {aspect-ratio:2.2;border-radius:12px;overflow:hidden;background:#312518 url('/encore-live.jpg') center/cover;margin-bottom:10px}
+.guideImage img,.featurePhoto {width:100%;height:100%;object-fit:cover}
+.publicConcert {max-width:1000px;padding-block:28px 70px}
+.publicConcert>.brand {display:inline-flex;margin-bottom:36px;text-decoration:none}
+.publicConcert h1 {font-size:clamp(2.6rem,6vw,4.5rem);margin-bottom:20px}
+.guideDay {font-size:1.5rem;margin:30px 0 6px}
+.guideRows .guideShow {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 2px;border-bottom:1px solid var(--line)}
+.otherCities>div,.followControls {display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.showFeature {display:grid;gap:24px}.featurePhoto {max-height:380px;border-radius:16px}
+.showFeature p {margin:8px 0}.showFeature .inlineActions {margin:20px 0}.featureVenue {font-size:1.2rem}
+.followFeed {margin-top:24px}.followSummary {margin:15px 0}.followControls small {flex-basis:100%}
+.followControls button[aria-pressed=true] {color:var(--accent);border-color:var(--accent)}
+@media(max-width:650px){.guidePreview{grid-template-columns:1fr}.guidePreview .guideShow{display:grid;grid-template-columns:92px 1fr;align-items:center;gap:14px}.guideImage{aspect-ratio:1.3;margin:0}.followHeading label{width:100%}}
+.syncPanel {margin:14px 0 20px;padding:12px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.syncPanel summary {font-weight:700;cursor:pointer;color:var(--accent)}
+.syncPanel p,.syncPanel label {margin:12px 0}

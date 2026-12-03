@@ -10,7 +10,7 @@ import { ServiceError } from "./catalog";
 type Document<T> = { value: T; revision: number };
 type Credentials = { owner?: string };
 export type Journal = { eventId: string; at: string; action?: Mark["action"]; attendance?: boolean; reason?: string; context?: Mark["context"]; version: string };
-export type Account = { personal: Personal; spotifyToken?: string; journal: Journal[] };
+export type Account = { personal: Personal; calendarToken?: string; spotifyToken?: string; journal: Journal[] };
 const blankAccount = (): Account => ({ personal: emptyPersonal(), journal: [] });
 const local = !process.env.VERCEL && !process.env.AWS_LAMBDA_FUNCTION_NAME;
 const postgres = process.env.DATABASE_URL;
@@ -116,4 +116,23 @@ export async function publishNight(id: string, night: import("./shared-night").S
 export async function readNight(id: string) {
   if (!/^[A-Za-z0-9_-]{24}$/.test(id)) return;
   return (await read<import("./shared-night").SharedNight | undefined>("shared-night:" + id, () => undefined)).value;
+}
+
+export async function calendarAccess(owner: string, action: "status" | "enable" | "disable") {
+  if (action === "status") return (await readAccount(owner)).calendarToken;
+  if (action === "disable") {
+    await updateAccount(owner, old => old.calendarToken ? { ...old, calendarToken: undefined } : old);
+    return;
+  }
+  const account = await updateAccount(owner, old => old.calendarToken ? old : { ...old, calendarToken: randomBytes(32).toString("base64url") });
+  const token = account.calendarToken!;
+  await save("calendar:" + fingerprint(token), 0, { owner });
+  return token;
+}
+export async function subscriptionMarks(token: string) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return;
+  const reference = await read<Credentials>("calendar:" + fingerprint(token), () => ({}));
+  if (!reference.value.owner) return;
+  const account = await readAccount(reference.value.owner);
+  if (account.calendarToken === token) return account.personal.marks;
 }

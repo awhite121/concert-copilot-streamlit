@@ -8,7 +8,7 @@ export default async function Night({ params }: { params: Promise<{ id: string }
   const night = await readNight((await params).id);
   if (!night) notFound();
   return <main className="sharedNight shell">
-    <a className="brand" href="/">encore<span className="brandDot">.</span></a>
+    <a className="brand" aria-label="Encore home" href="/?home=1">encore<span className="brandDot">.</span></a>
     <p className="kicker">{night.demo ? "Demo night plan" : "Shared night plan"}</p>
     <h1>{night.title}</h1>
     <p>{dateLabel(night.date)} · {night.venue} · {night.city}</p>

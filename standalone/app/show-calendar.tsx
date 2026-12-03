@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import CalendarSubscription from "./calendar-subscription";
 import { DateTime } from "luxon";
 import { ArrowLeft, ArrowRight, CalendarDays, MapPin } from "lucide-react";
 import { dateLabel, localClock, type Mark, type Show } from "../lib/domain";
@@ -8,8 +9,8 @@ import { dateLabel, localClock, type Mark, type Show } from "../lib/domain";
 type Source = "saved" | "discover";
 const title = (show: Show) => show.artists[0]?.name || show.title;
 
-export default function ShowCalendar({ marks, results, zone, open, plan, download }: {
-  marks: Mark[];
+export default function ShowCalendar({ demo, marks, results, zone, open, plan, download }: {
+  demo: boolean; marks: Mark[];
   results: Show[];
   zone: string;
   open: (show: Show) => void;
@@ -52,6 +53,7 @@ export default function ShowCalendar({ marks, results, zone, open, plan, downloa
       {results.length > 0 && <button className="secondary" aria-pressed={source === "discover"} onClick={() => changeSource("discover")}>Search results</button>}
       <button className="calendarToday" onClick={() => { setMonth(today.startOf("month")); setSelected(today.toISODate()!); }}>Today</button>
     </div>
+    {!demo && <CalendarSubscription/>}
     <div className="calendarBar">
       <button className="secondary" aria-label="Previous month" onClick={() => changeMonth(-1)}><ArrowLeft size={18}/></button>
       <h2 aria-live="polite">{month.toFormat("MMMM yyyy")}</h2>

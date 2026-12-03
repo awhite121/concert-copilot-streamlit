@@ -191,3 +191,43 @@ test("two venue-listed performances have separate detail pages and calendar time
   expect(detail.doors).toBeUndefined();
   expect(await (await request.get("/api/calendar?market=austin&id=" + encodeURIComponent(late.id))).text()).toContain("DTSTART:20991206T020000Z");
 });
+
+test("public concert pages lead to persistent follows and a live following feed", async ({ page }) => {
+  await page.goto("/city/austin");
+  await expect(page.getByRole("heading", { name: "This week in Austin." })).toBeVisible();
+  await page.getByRole("link", { name: /Test Act/ }).click();
+  await expect(page.getByRole("heading", { name: "Test Act Tour" })).toBeVisible();
+  await page.getByRole("link", { name: "Save or follow" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Follow Test Act", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Following Test Act" })).toBeVisible();
+  await page.getByRole("button", { name: "Close show details" }).click();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Following", exact: true }).click();
+  const feed = page.getByRole("region", { name: "Following feed" });
+  await expect(feed.getByRole("heading", { name: "Test Act" })).toBeVisible();
+  await expect(feed.locator("article")).toHaveCount(1);
+  await feed.getByRole("heading", { name: "Test Act" }).getByRole("button").click();
+  await dialog.getByRole("button", { name: "Following Test Act" }).click();
+  await expect(dialog.getByRole("button", { name: "Follow Test Act", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Close show details" }).click();
+  await expect(feed.getByRole("heading", { name: "Who do you want to see?" })).toBeVisible();
+});
+
+test("private subscription reflects saved shows and supports revocation", async ({ request, browser }) => {
+  const api = async (operation: string, data: object) => request.post("/api/" + operation, { data });
+  await api("session", {});
+  const vote = { id: "tm:fixture-juniper", market: "austin", action: "save" };
+  await api("feedback", vote);
+  await api("feedback", { ...vote, id: "tm:fixture-second", action: "maybe" });
+  const { path } = await (await api("calendar-access", { action: "enable" })).json();
+  const independent = await browser.newContext();
+  expect((await (await independent.request.post("/api/calendar-access", { data: { action: "status" } })).json()).path).toBeNull();
+  const body = await (await independent.request.get(path)).text();
+  expect(body).toContain("Test Act Tour"); expect(body).not.toContain("Related Indie");
+  await api("feedback", { ...vote, action: null });
+  expect(await (await independent.request.get(path)).text()).not.toContain("BEGIN:VEVENT");
+  await api("calendar-access", { action: "disable" });
+  expect((await independent.request.get(path)).status()).toBe(404);
+  await independent.close();
+});
