@@ -231,3 +231,13 @@ test("private subscription reflects saved shows and supports revocation", async 
   expect((await independent.request.get(path)).status()).toBe(404);
   await independent.close();
 });
+
+test("personal discovery puts a later Spotify lineup match ahead of earlier unrelated concerts", async () => {
+  const { discoverPicks } = await import("../lib/discover-picks");
+  const show: Ranked = { id:"tm:early", title:"Early show", artists:[{name:"Unrelated"}], venue:"Hall", city:"Austin", region:"TX", country:"US", date:"2026-12-04", zone:"America/Chicago", status:"onsale", genres:["Rock"], source:"Ticketmaster", reasons:[], score:0 };
+  const later = { ...show, id:"tm:later", date:"2026-12-29", artists:[{name:"Headliner"},{name:"Favorite"}] };
+  const result = discoverPicks([show,later], [{name:"Favorite"}]);
+  expect(result.map(e=>e.id)).toEqual([later.id]);
+  expect(result[0].reasons[0]).toContain("Favorite");
+  expect(discoverPicks([show], [])).toHaveLength(0);
+});

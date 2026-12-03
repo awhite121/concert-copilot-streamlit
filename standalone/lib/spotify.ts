@@ -58,7 +58,7 @@ async function exchange(input: Record<string, string>, old?: Token): Promise<Tok
   return { ...result, refresh_token: result.refresh_token || old?.refresh_token, expires_at: Date.now() + result.expires_in * 1000 };
 }
 
-async function spotifyGet(path: "me" | "me/top/artists?limit=10", token: Token) {
+async function spotifyGet(path: "me" | "me/top/artists?limit=50", token: Token) {
   const response = await fetch("https://api.spotify.com/v1/" + path, { headers: { Authorization: "Bearer " + token.access_token }, cache: "no-store", signal: AbortSignal.timeout(7000) });
   if (!response.ok) throw new ServiceError(response.status === 403 ? "This Spotify account is outside the app’s allowed access." : "Spotify profile is temporarily unavailable.", response.status === 403 ? 403 : 502);
   return response.json();
@@ -109,7 +109,7 @@ export async function spotifyProfile(owner: string) {
       } else throw error;
     }
   }
-  const [me, top] = await Promise.all([spotifyGet("me", token), spotifyGet("me/top/artists?limit=10", token)]);
+  const [me, top] = await Promise.all([spotifyGet("me", token), spotifyGet("me/top/artists?limit=50", token)]);
   const artists = z.object({ items: z.array(z.object({ name: z.string(), external_urls: z.object({ spotify: z.string().optional() }).optional() })) }).parse(top);
   return { name: profile.parse(me).display_name || "Spotify listener", artists: artists.items.map(a => ({ name: a.name, url: safeUrl(a.external_urls?.spotify) })) };
 }

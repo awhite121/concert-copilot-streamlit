@@ -1,6 +1,6 @@
 # Encore AI standalone
 
-The Next.js app runs independently of the Streamlit app at the repository root. Use the Vercel project **encore-concerts** for the standalone app and keep the existing Streamlit deployment available during migration.
+The Next.js app runs independently of the Streamlit app at the repository root. The production Vercel project is **encore-ai**. Discover checks billed performers against the connected listener’s top Spotify artists in the browser. Encore favorites and feedback supply additional personal picks. Browse by date opens the full filtered catalog.
 
 ## Run locally
 
