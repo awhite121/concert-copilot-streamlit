@@ -9,6 +9,9 @@ import { session } from "../../../../lib/store";
 export const maxDuration = 20;
 const oauthCookie = "encore_spotify_flow";
 const secure = Boolean(process.env.VERCEL) || process.env.SPOTIFY_REDIRECT_URI?.startsWith("https:");
+const brandedHost = "encoreconcerts.vercel.app";
+const registeredHost = "encore-concerts-five.vercel.app";
+
 function sameValue(a: string, b: string) {
   const left = Buffer.from(a);
   const right = Buffer.from(b);
@@ -24,12 +27,23 @@ export async function GET(request: Request, { params }: { params: Promise<{ step
   if (step === "start") {
     const current = await session();
     if (!current) return finish("failed");
-    const state = randomBytes(32).toString("base64url");
+    const nonce = randomBytes(32).toString("base64url");
+    const state = url.hostname === brandedHost ? "branded_" + nonce : nonce;
     const verifier = randomBytes(48).toString("base64url");
     jar.set(oauthCookie, [state, verifier, current.key].join("."), { httpOnly: true, sameSite: "lax", secure, path: "/api/spotify", maxAge: 600 });
     return NextResponse.redirect(authorize(state, verifier));
   }
   if (step === "callback") {
+    // Spotify returns to its registered host. Finish on the origin holding the PKCE cookie.
+    const returnedState = url.searchParams.get("state") || "";
+    if (url.hostname === registeredHost && /^branded_[A-Za-z0-9_-]{43}$/.test(returnedState)) {
+      const target = new URL("/api/spotify/callback", "https://" + brandedHost);
+      for (const name of ["state", "code", "error"]) {
+        const value = url.searchParams.get(name);
+        if (value) target.searchParams.set(name, value);
+      }
+      return NextResponse.redirect(target, { headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+    }
     const [state, verifier, key] = (jar.get(oauthCookie)?.value || "").split(".");
     jar.set(oauthCookie, "", { path: "/api/spotify", maxAge: 0 });
     const current = await session(false);
