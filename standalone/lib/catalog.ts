@@ -121,7 +121,20 @@ async function ticketmaster(endpoint: string, params: Record<string, string>, tt
   }
 }
 
-async function ticketmasterCatalog(search: Search) {
+async function remainingPages<T>(start: number, end: number, load: (page: number) => Promise<T>) {
+  const pages: T[] = [];
+  let partial = false;
+  for (let page = start; page <= end; page += 2) {
+    const batch = Array.from({ length: Math.min(2, end - page + 1) }, (_, offset) => load(page + offset));
+    for (const result of await Promise.allSettled(batch)) {
+      if (result.status === "fulfilled") pages.push(result.value);
+      else partial = true;
+    }
+  }
+  return { pages, partial };
+}
+
+async function ticketmasterCatalog(search: Search): Promise<ProviderCatalog> {
   const m = marketFor(search.market);
   const params = {
     geoPoint: geohash(m.lat, m.lng), radius: String(search.radius), unit: "miles", countryCode: m.country,
@@ -131,13 +144,17 @@ async function ticketmasterCatalog(search: Search) {
   const load = async (page: number) => listing.parse(await ticketmaster("events", { ...params, page: String(page) }));
   const first = await load(0);
   const total = first.page?.totalPages ?? 1;
-  const extra = await Promise.allSettled(Array.from({ length: Math.min(2, Math.max(0, total - 1)) }, (_, i) => load(i + 1)));
-  let partial = total > 3;
-  const sources = [first];
-  for (const page of extra) {
-    if (page.status === "fulfilled") sources.push(page.value);
-    else partial = true;
+  if (total > 10 && search.start < search.end) {
+    const start = DateTime.fromISO(search.start, { zone: "utc" });
+    const days = DateTime.fromISO(search.end, { zone: "utc" }).diff(start, "days").days;
+    const mid = start.plus({ days: Math.floor(days / 2) });
+    const ranges = [{ ...search, end: mid.toISODate()! }, { ...search, start: mid.plus({ days: 1 }).toISODate()! }];
+    const results = await remainingPages(0, 1, i => ticketmasterCatalog(ranges[i]));
+    return { events: results.pages.flatMap(p => p.events), partial: results.partial || results.pages.some(p => p.partial) };
   }
+  const extra = await remainingPages(1, Math.min(10, total) - 1, load);
+  const partial = extra.partial || total > 10;
+  const sources = [first, ...extra.pages];
   const events = new Map<string, Show>();
   const known = new Set<string>();
   for (const page of sources) {
@@ -286,9 +303,9 @@ async function seatGeekCatalog(search: Search): Promise<ProviderCatalog> {
   const load = async (page: number) => schema.parse(await catalogJson("SeatGeek", "events", { ...params, page: String(page) }));
   const first = await load(1);
   const total = first.meta?.total || first.events.length;
-  const second = total > 100 ? await load(2).catch(() => undefined) : undefined;
-  return { events: [...first.events, ...(second?.events || [])].map(raw => seatGeekEvent(raw, search.market)).filter(e => e !== undefined),
-    partial: total > 200 || total > 100 && !second };
+  const extra = await remainingPages(2, Math.ceil(total / 100), load);
+  return { events: [first, ...extra.pages].flatMap(page => page.events).map(raw => seatGeekEvent(raw, search.market)).filter(e => e !== undefined),
+    partial: extra.partial };
 }
 const songkickStates: Partial<Record<Search["market"], string>> = {
   austin: "Texas", dallas: "Texas", houston: "Texas", "san-antonio": "Texas", chicago: "Illinois", nashville: "Tennessee",
@@ -323,10 +340,12 @@ async function songkickCatalog(search: Search): Promise<ProviderCatalog> {
       && country === expectedCountry && (!songkickStates[search.market] || state === songkickStates[search.market] || state === m.region);
   });
   if (!location) throw new ServiceError("Songkick did not identify this market.", 502);
-  const raw = songkickEnvelope.parse(await catalogJson("Songkick", `metro_areas/${location.metroArea.id}/calendar.json`, { min_date: search.start, max_date: search.end, per_page: "50" }));
-  const rows = Array.isArray(raw.resultsPage.results?.event) ? raw.resultsPage.results.event : [];
+  const load = async (page: number) => songkickEnvelope.parse(await catalogJson("Songkick", `metro_areas/${location.metroArea.id}/calendar.json`, { min_date: search.start, max_date: search.end, per_page: "50", page: String(page) }));
+  const raw = await load(1);
+  const extra = await remainingPages(2, Math.ceil((raw.resultsPage.totalEntries || 0) / 50), load);
+  const rows = [raw, ...extra.pages].flatMap(p => p.resultsPage.results?.event || []);
   const events = rows.map(item => songkickEvent(item, search.market)).filter((e): e is Show => e !== undefined && (withinRadius(e.location, search) || !e.location && normalize(e.city) === normalize(m.city)));
-  return { events, partial: (raw.resultsPage.totalEntries || 0) > rows.length };
+  return { events, partial: extra.partial || (raw.resultsPage.totalEntries || 0) > rows.length };
 }
 const words = (value: string) => normalize(value).replace(/[’']/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 function venueSlot(event: Show) {
@@ -364,6 +383,8 @@ export function combinePerformances(items: Show[]) {
       prev.listings!.push(listing);
       prev.images = photos(prev.images || [prev.image], show.images || [show.image]);
       prev.image = prev.images[0];
+      const billed = new Set(prev.artists.map(a => normalize(a.name)));
+      prev.artists = [...prev.artists, ...show.artists.filter(a => !billed.has(normalize(a.name)))];
       prev.spotify ||= show.spotify;
       prev.age ||= show.age;
       prev.doors ||= show.doors;

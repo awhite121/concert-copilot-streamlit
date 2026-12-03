@@ -180,7 +180,38 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
     try {
       await bootstrapRequest.current?.catch(() => undefined);
       if (controller.signal.aborted) return;
-      const data = await api<Catalog>("search", next, controller.signal);
+      const first = DateTime.fromISO(next.start, { zone: "utc" });
+      const last = DateTime.fromISO(next.end, { zone: "utc" });
+      const span = last.diff(first, "days").days;
+      const windows: Search[] = [];
+      if (!next.demo && span >= 28 && span <= 180) {
+        for (let start = first; start <= last; start = start.plus({ days: 28 })) {
+          windows.push({ ...next, start: start.toISODate()!, end: DateTime.min(last, start.plus({ days: 27 })).toISODate()! });
+        }
+      } else windows.push(next);
+      const events = new Map<string, Show>();
+      const sources = new Set<string>();
+      const unavailable = new Set<string>();
+      let partial = false;
+      let completed = 0;
+      for (const window of windows) {
+        if (controller.signal.aborted) return;
+        try {
+          const page = await api<Catalog>("search", window, controller.signal);
+          for (const show of page.events) events.set(show.id, show);
+          for (const source of page.source.split(" · ")) sources.add(source);
+          for (const missing of page.unavailable || []) unavailable.add(missing);
+          partial ||= page.partial;
+          completed++;
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          if (windows.length === 1) throw error;
+          partial = true;
+          unavailable.add(window.start + " through " + window.end);
+        }
+      }
+      if (!completed) throw new Error("Concert search could not load these dates. Please retry.");
+      const data = { events: [...events.values()], partial, source: [...sources].join(" · "), unavailable: [...unavailable] };
       if (!controller.signal.aborted && searchRequest.current === controller) {
         setResult(data);
         if (next.demo) localStorage.setItem("encore-demo-search", JSON.stringify(next));
@@ -301,8 +332,11 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
   const personalRanks = useMemo(() => applied && result ? rank(result.events, personal, { ...applied, genres: [] }) : [], [applied, result, personal]);
   const byId = new Map(personalRanks.map(show => [show.id, show]));
   const matches = personalView ? discoverPicks(visible.map(show => byId.get(show.id) || show), listening || []) : [];
-  const picks = matches.slice(0, 3);
-  const rest = personalView ? matches.slice(3) : [...visible].sort((a,b) => a.date.localeCompare(b.date) || (a.time || "99").localeCompare(b.time || "99"));
+  const direct = matches.filter(show => show.spotifyRank !== undefined);
+  const picks = direct.length ? direct : matches.slice(0, 3);
+  const featured = new Set(picks.map(s => s.id));
+  const matched = new Set(matches.map(s => s.id));
+  const rest = personalView ? [...matches.filter(s => !featured.has(s.id)), ...visible.filter(s => !matched.has(s.id))] : [...visible].sort((a,b) => a.date.localeCompare(b.date) || (a.time || "99").localeCompare(b.time || "99"));
   const marks = Object.values(personal.marks);
   const selected = open ? matches.find(show => show.id === open.id) || rank([open], personal, applied || query)[0] : undefined;
   const openShow = (show: Show, plan = false, market = (applied || query).market) => { setPlannerOnOpen(plan); setDetailMarket(market); setOpen(show); };
@@ -369,9 +403,9 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
         {error && <div className="state" role="alert"><CircleHelp/><h2>Search unavailable</h2><p>{error}</p><button className="secondary" onClick={() => void run(query)}>Retry search</button></div>}
         {!busy && !error && !result && <div className="state"><ArrowDown size={22}/><h2>Start with a city</h2><p>{account.live ? "Search your dates to see upcoming concerts." : "You can explore the full discovery flow in demo mode."}</p></div>}
         {result && <section className="results">
-          <div className="resultsHeader"><div><h2>{personalView ? "Your top picks" : "Shows by date"}</h2><p>{personalView ? matches.length : visible.length} {(personalView ? matches.length : visible.length) === 1 ? "show" : "shows"} {applied && `near ${marketFor(applied.market).city}`} · {result.source}{result.partial && " · Partial catalog"}</p></div>
+          <div className="resultsHeader"><div><h2>{personalView ? "Your top picks" : "Shows by date"}</h2><p>{visible.length} {visible.length === 1 ? "show" : "shows"} {applied && `near ${marketFor(applied.market).city}`} · {result.source}{result.partial && " · Partial catalog"}</p></div>
           <div className="calendarViews" aria-label="Discovery view"><button className="secondary" aria-pressed={personalView} onClick={() => setSort("match")}>For you</button><button className="secondary" aria-pressed={!personalView} onClick={() => setSort("soon")}>Browse by date</button></div></div>
-          {personalView && account.connected && !demo && <p role="status">{spotifyProblem ? <>Your Spotify artists couldn’t load. <button className="textLink" onClick={() => setRetryTaste(n => n+1)}>Retry Spotify</button></> : listening ? `Checked the lineup against your ${listening.length} top Spotify artists.` : "Checking your Spotify artists…"}</p>}
+          {personalView && account.connected && !demo && <p role="status">{spotifyProblem ? <>Your Spotify artists couldn’t load. <button className="textLink" onClick={() => setRetryTaste(n => n+1)}>Retry Spotify</button></> : listening ? `${direct.length} direct lineup matches across ${visible.length} shows, based on your top ${listening.length} Spotify artists.` : "Checking your Spotify artists…"}</p>}
           {personalView && !matches.length && visible.length > 0 && <div className="state"><h3>No personal matches for these dates</h3><p>Try a wider date range, add favorites in Profile, or explore the full lineup.</p><button className="secondary" onClick={() => setSort("soon")}>See all concerts</button></div>}
           {result.partial && <p className="callout">{result.unavailable?.length ? `${result.unavailable.join(", ")} did not return results. The other sources are shown here.` : "The catalog is partial. Try a shorter date range to see more of what’s available."}</p>}
           {!!ranked.length && <div className="resultFilters">
@@ -381,8 +415,9 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
             <select aria-label="Filter by genre" value={genre} onChange={e => { setGenre(e.target.value); setShowLimit(18); }}><option value="">Any genre</option>{[...new Set(ranked.flatMap(r => r.genres))].sort().map(g => <option key={g}>{g}</option>)}</select>
           </div>}
           {!visible.length && <div className="state"><h2>No matching shows</h2><p>Try a wider date range or clear some filters.</p></div>}
+          {direct.length > 0 && <h3>Direct Spotify matches</h3>}
           {picks.length > 0 && <div className="cardGrid">{picks.map(s => card(s, true))}</div>}
-          {rest.length > 0 && <>{picks.length > 0 && <h2 className="sectionHeading">More matches</h2>}<div className="cardGrid">{rest.slice(0, showLimit).map(s => card(s))}</div>{rest.length > showLimit && <button className="secondary moreShows" onClick={() => setShowLimit(showLimit + 18)}>Show more concerts ({rest.length - showLimit} remaining)</button>}</>}
+          {rest.length > 0 && <>{picks.length > 0 && <h2 className="sectionHeading">More concerts</h2>}<div className="cardGrid">{rest.slice(0, showLimit).map(s => card(s))}</div>{rest.length > showLimit && <button className="secondary moreShows" onClick={() => setShowLimit(showLimit + 18)}>Show more concerts ({rest.length - showLimit} remaining)</button>}</>}
         </section>}
       </>}
       {tab === "Saved" && <section className="innerPage">
