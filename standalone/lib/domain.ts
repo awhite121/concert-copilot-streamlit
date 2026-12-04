@@ -59,7 +59,7 @@ export type Action = "save" | "maybe" | "hide";
 export type Mark = { event: Show; action?: Action; reason?: string; updatedAt: string; attendedAt?: string; context?: Search; ranker?: string };
 export type Taste = { market: MarketId; genres: Genre[]; artists: Artist[]; venues: string[] };
 export type Personal = { taste: Taste; marks: Record<string, Mark>; lastSearch?: Search; searches?: Search[] };
-export type Bootstrap = { personal: Personal; demo: Personal; durable: boolean; live: boolean; spotify: boolean; copilot: boolean; connected: boolean };
+export type Bootstrap = { savedArtists?: import("./discover-picks").ListeningArtist[]; personal: Personal; demo: Personal; durable: boolean; live: boolean; spotify: boolean; copilot: boolean; connected: boolean };
 export const passReasons = { "wrong-date": "Wrong date", "too-far": "Too far", "too-expensive": "Too expensive", artist: "Not my artist" } as const;
 export const rankerVersion = "encore-personal-v2.1";
 

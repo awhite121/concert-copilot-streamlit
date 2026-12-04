@@ -89,9 +89,13 @@ export async function connectSpotify(code: string, verifier: string) {
   await bindSession(existing.key, owner);
 }
 
-export async function spotifyProfile(owner: string) {
+export async function spotifyProfile(owner: string, preview = false) {
   const account = await readAccount(owner);
   if (!account.spotifyToken) throw new ReconnectSpotify();
+  const cached = account.spotifySnapshot;
+  if (cached && Date.now() - cached.updated < (cached.partial ? 300_000 : 21_600_000)) {
+    return { name: "Your Spotify artists", artists: cached.artists, partial: cached.partial };
+  }
   let token = decrypt(account.spotifyToken);
   if (Date.now() + 45_000 >= token.expires_at) {
     try {
@@ -111,6 +115,12 @@ export async function spotifyProfile(owner: string) {
   }
   const artist = z.object({ name: z.string(), external_urls: z.object({ spotify: z.string().optional() }).optional() });
   const page = z.object({ items: z.array(z.union([artist.extend({ artists: z.array(artist) }), artist])), total: z.number(), next: z.string().nullable() });
+  if (preview) {
+    const first = page.parse(await spotifyGet("me/top/artists?time_range=long_term&limit=50", token));
+    return { name: "Your Spotify artists", partial: true, artists: first.items.map((a, i) => ({
+      name: a.name, url: safeUrl(a.external_urls?.spotify), evidence: "#" + (i + 1) + " on your long-term Spotify artist list",
+    })) };
+  }
   const ranges = ["long_term", "medium_term", "short_term"];
   const requests = (["artists", "tracks"] as const).flatMap(kind => ranges.map(range => ({ kind, range })));
   const lists = await Promise.allSettled(requests.map(async ({ kind, range }) => {
@@ -137,12 +147,17 @@ export async function spotifyProfile(owner: string) {
     }
   }
   if (!artists.size && !account.listeningHistory?.length && lists.every(list => list.status === "rejected")) throw new ServiceError("Spotify listening data is temporarily unavailable.", 502);
-  const snapshot = [...artists.values()].map(item => item.name);
-  const current = snapshot.some(name => !account.listeningHistory?.includes(name))
-    ? await updateAccount(owner, prev => prev.spotifyToken ? { ...prev, listeningHistory: [...new Set([...(prev.listeningHistory || []), ...snapshot])] } : prev)
-    : account;
-  for (const name of current.listeningHistory || []) {
-    if (!artists.has(name.toLowerCase())) artists.set(name.toLowerCase(), { name, evidence: "in your Spotify listening history" });
-  }
-  return { name: "Your Spotify artists", artists: [...artists.values()], partial: lists.some(list => list.status === "rejected") };
+  const partial = lists.some(list => list.status === "rejected");
+  const current = await updateAccount(owner, prev => {
+    if (!prev.spotifyToken) throw new ReconnectSpotify();
+    for (const item of prev.spotifySnapshot?.artists || []) {
+      if (!artists.has(item.name.toLowerCase())) artists.set(item.name.toLowerCase(), { ...item, evidence: "in your Spotify listening history" });
+    }
+    for (const name of prev.listeningHistory || []) {
+      if (!artists.has(name.toLowerCase())) artists.set(name.toLowerCase(), { name, evidence: "in your Spotify listening history" });
+    }
+    const saved = [...artists.values()];
+    return { ...prev, listeningHistory: saved.map(a => a.name), spotifySnapshot: { artists: saved, updated: Date.now(), partial } };
+  });
+  return { name: "Your Spotify artists", artists: current.spotifySnapshot!.artists, partial };
 }

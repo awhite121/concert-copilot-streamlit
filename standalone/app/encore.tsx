@@ -164,14 +164,20 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
   const personal = demo ? account.demo : account.personal;
 
   useEffect(() => {
-    setListening(undefined); setSpotifyProblem(false);
+    setListening(account.connected && mode === "manual" ? account.savedArtists : undefined); setSpotifyProblem(false);
     if (!account.connected || mode !== "manual") return;
     const controller = new AbortController();
+    let finished = false;
+    if (!account.savedArtists?.length) {
+      void api<{ artists: ListeningArtist[] }>("spotify-preview", {}, controller.signal).then(data => {
+        if (!finished && !controller.signal.aborted && data.artists.length) { setListening(data.artists); setPartialTaste(true); }
+      }).catch(() => {});
+    }
     api<{ artists: ListeningArtist[]; partial?: boolean }>("spotify-profile", {}, controller.signal)
-      .then(data => { if (!controller.signal.aborted) { setListening(data.artists); setPartialTaste(!!data.partial); } })
+      .then(data => { finished = true; if (!controller.signal.aborted) { setListening(data.artists); setPartialTaste(!!data.partial); } })
       .catch(() => { if (!controller.signal.aborted) setSpotifyProblem(true); });
     return () => controller.abort();
-  }, [account.connected, mode, retryTaste]);
+  }, [account.connected, account.savedArtists, mode, retryTaste]);
 
   async function run(next: Search) {
     searchRequest.current?.abort();
@@ -408,7 +414,7 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
         {result && <section className="results">
           <div className="resultsHeader"><div><h2>{personalView ? "Your top picks" : "Shows by date"}</h2><p>{visible.length} {visible.length === 1 ? "show" : "shows"} {applied && `near ${marketFor(applied.market).city}`} · {result.source}{result.partial && " · Partial catalog"}</p></div>
           <div className="calendarViews" aria-label="Discovery view"><button className="secondary" aria-pressed={personalView} onClick={() => setSort("match")}>For you</button><button className="secondary" aria-pressed={!personalView} onClick={() => setSort("soon")}>Browse by date</button></div></div>
-          {personalView && account.connected && !demo && <p role="status">{spotifyProblem ? <>Your Spotify artists couldn’t load. <button className="textLink" onClick={() => setRetryTaste(n => n+1)}>Retry Spotify</button></> : listening ? `${direct.length} direct lineup matches across ${visible.length} shows, checked against ${listening.length} artists in your listening profile.${partialTaste ? " Some Spotify lists are temporarily unavailable." : ""}` : "Checking your Spotify artists…"}</p>}
+          {personalView && account.connected && !demo && <p role="status">{spotifyProblem && !listening ? <>Your Spotify artists couldn’t load. <button className="textLink" onClick={() => setRetryTaste(n => n+1)}>Retry Spotify</button></> : listening ? `${direct.length} direct lineup matches across ${visible.length} shows, checked against ${listening.length} artists in your listening profile.${partialTaste || spotifyProblem ? " Showing available listening data." : ""}` : "Checking your Spotify artists…"}</p>}
           {personalView && !matches.length && visible.length > 0 && <div className="state"><h3>No personal matches for these dates</h3><p>Try a wider date range, add favorites in Profile, or explore the full lineup.</p><button className="secondary" onClick={() => setSort("soon")}>See all concerts</button></div>}
           {result.partial && <p className="callout">{result.unavailable?.length ? `${result.unavailable.join(", ")} did not return results. The other sources are shown here.` : "The catalog is partial. Try a shorter date range to see more of what’s available."}</p>}
           {!!ranked.length && <div className="resultFilters">
@@ -436,7 +442,7 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
         })()}</>}
       </section>}
       {tab === "Calendar" && <ShowCalendar demo={demo} key={mode} marks={marks} results={ranked} zone={marketFor(query.market).zone} open={openShow} plan={show => openShow(show, true)} download={downloadCalendar}/>}
-      {tab === "Profile" && <Profile replay={search => { setQuery(search); navigate("Discover"); void run(search); }} historyChanged={() => setRetryTaste(n => n + 1)} personal={personal} demo={demo} connected={account.connected} notify={text => setNotice({ text })} update={value => setAccount(p => ({ ...p, [demo ? "demo" : "personal"]: value }))} refresh={() => void api<Bootstrap>("session", {}).then(value => setAccount(p => ({ ...value, demo: p.demo })))}/>}
+      {tab === "Profile" && <Profile replay={search => { setQuery(search); navigate("Discover"); void run(search); }} artists={listening} personal={personal} demo={demo} connected={account.connected} notify={text => setNotice({ text })} update={value => setAccount(p => ({ ...p, [demo ? "demo" : "personal"]: value }))} refresh={() => void api<Bootstrap>("session", {}).then(value => setAccount(p => ({ ...value, demo: p.demo })))}/>}
     </main>}
     {notice && <div className="toast" role="status"><span>{notice.text}</span>{notice.undo && <button onClick={notice.undo}>Undo</button>}<button aria-label="Dismiss message" onClick={() => setNotice(undefined)}><X size={17}/></button></div>}
     {selected && <ShowDialog key={selected.id + String(plannerOnOpen)} startPlanning={plannerOnOpen} show={selected} mark={markForShow(personal.marks, selected)} close={() => setOpen(undefined)} act={(action, reason, attendance) => void feedback(selected, action, reason, attendance)} demo={demo} search={{ ...(applied || query), market: detailMarket }} taste={personal.taste} follow={changeFollow} ask={() => { setOpen(undefined); setCopilot({ event: selected }); }}/>}
@@ -444,16 +450,14 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
   </>;
 }
 
-function Profile({ replay, historyChanged, personal, demo, connected, notify, update, refresh }: {
-  replay: (search: Search) => void; historyChanged: () => void; personal: Personal; demo: boolean; connected: boolean; notify: (value: string) => void;
+function Profile({ replay, artists, personal, demo, connected, notify, update, refresh }: {
+  replay: (search: Search) => void; artists?: ListeningArtist[]; personal: Personal; demo: boolean; connected: boolean; notify: (value: string) => void;
   update: (value: Personal) => void; refresh: () => void;
 }) {
   const [taste, setTaste] = useState(personal.taste);
   const [artist, setArtist] = useState("");
   const [venue, setVenue] = useState("");
   const [matches, setMatches] = useState<Personal["taste"]["artists"]>([]);
-  const [spotify, setSpotify] = useState<{ name: string; artists: { name: string; url?: string }[] }>();
-  const [loading, setLoading] = useState(false);
   async function save(e: FormEvent) {
     e.preventDefault();
     try {
@@ -490,42 +494,14 @@ function Profile({ replay, historyChanged, personal, demo, connected, notify, up
         <button className="primary" type="submit">Save taste preferences</button>
       </form>
       <section className="panel">
-        <h2>Spotify</h2><p>{demo ? "You are exploring a preset demo profile." : connected ? "Spotify is connected. Your listening profile is displayed here when you request it." : "Spotify listening profiles are available for invited accounts. Anyone can follow artists and venues in Encore."}</p>
+        <h2>Spotify</h2><p>{demo ? "You are exploring a preset demo profile." : connected ? "Spotify is connected. Encore automatically syncs your artists and track credits when you open Discover." : "Spotify listening profiles are available for invited accounts. Anyone can follow artists and venues in Encore."}</p>
         <a className="secondary button" href="/api/spotify/start"><Music2 size={17}/> {connected ? "Reconnect Spotify" : "Connect Spotify"}</a>
         {!demo && connected && <div className="inlineActions">
-          <button className="secondary" disabled={loading} onClick={async () => {
-            setLoading(true);
-            try { setSpotify(await api("spotify-profile", {})); } catch (error) { notify((error as Error).message); refresh(); } finally { setLoading(false); }
-          }}>{loading ? "Loading…" : "Load Spotify taste"}</button>
           <button className="secondary" onClick={async () => {
-            try { await api("disconnect", {}); setSpotify(undefined); refresh(); notify("Spotify disconnected."); } catch (error) { notify((error as Error).message); }
+            try { await api("disconnect", {}); refresh(); notify("Spotify disconnected."); } catch (error) { notify((error as Error).message); }
           }}>Disconnect Spotify</button>
         </div>}
-        {!demo && connected && <div><h3>Lifetime listening history</h3>
-          <p>Download your Extended Streaming History from Spotify, unzip it, and select all the audio JSON files. Encore saves the artist names to your account.</p>
-          <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Get my Spotify archive</a>
-          <label>Import listening history<input type="file" multiple accept=".json,application/json" disabled={loading} onChange={async e => {
-            const files = Array.from(e.target.files || []);
-            e.target.value = "";
-            if (!files.length) return;
-            setLoading(true);
-            try {
-              const names = new Set<string>();
-              for (const file of files) {
-                const rows = JSON.parse(await file.text());
-                if (!Array.isArray(rows)) continue;
-                for (const row of rows) {
-                  const name = row?.master_metadata_album_artist_name ?? row?.artistName;
-                  if (typeof name === "string" && name.trim() && Number(row.ms_played ?? row.msPlayed) > 0) names.add(name.trim());
-                }
-              }
-              if (!names.size) throw new Error("No music plays found. Select the streaming history audio JSON files.");
-              const all = [...names];
-              for (let i = 0; i < all.length; i += 20) await api("import-listening", { names: all.slice(i, i + 20) });
-              setSpotify(undefined); historyChanged(); notify("Imported listening history for " + all.length + " artists.");
-            } catch (error) { notify((error as Error).message); } finally { setLoading(false); }
-          }}/></label></div>}
-        {spotify && <><h3>{spotify.name}</h3><ul>{spotify.artists.map(a => <li key={a.name}>{a.url ? <a href={a.url} target="_blank" rel="noreferrer">{a.name}</a> : a.name}</li>)}</ul></>}
+        {!demo && connected && artists && <details><summary>Your Spotify artists ({artists.length})</summary><ul>{artists.map(a => <li key={a.name}>{a.name}</li>)}</ul></details>}
         {!!personal.searches?.length && <details><summary>Past concert searches ({personal.searches.length})</summary><ul>{personal.searches.map(search =>
           <li key={JSON.stringify(search)}><button className="textLink" onClick={() => replay(search)}>{marketFor(search.market).city} · {search.start} to {search.end} · {search.radius} mi{search.genres.length ? " · " + search.genres.join(", ") : ""}{search.budget ? " · Budget " + search.budget : ""}</button></li>)}</ul></details>}
         <h2>Show history</h2>
