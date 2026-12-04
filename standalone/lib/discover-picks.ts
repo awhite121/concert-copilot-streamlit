@@ -1,6 +1,6 @@
 import { normalize, type Ranked } from "./domain";
 
-export type ListeningArtist = { name: string; url?: string };
+export type ListeningArtist = { name: string; url?: string; evidence?: string };
 
 // Compare the already ordered artist list directly with the concert billing.
 export function discoverPicks(shows: Ranked[], artists: ListeningArtist[]) {
@@ -12,5 +12,5 @@ export function discoverPicks(shows: Ranked[], artists: ListeningArtist[]) {
   });
   return matches.filter(({ show, index }) => index >= 0 || show.score >= 2)
     .sort((a,b) => (a.index < 0 ? Infinity : a.index) - (b.index < 0 ? Infinity : b.index) || b.show.score - a.show.score)
-    .map(({ show, index }) => ({ ...show, spotifyRank: index < 0 ? undefined : index + 1, reasons: index < 0 ? show.reasons : [artists[index].name + " is #" + (index + 1) + " in your Spotify top artists and is on this lineup.", ...show.reasons.filter(r => !r.startsWith("Listed near"))] }));
+    .map(({ show, index }) => ({ ...show, spotifyRank: index < 0 ? undefined : index + 1, reasons: index < 0 ? show.reasons : [artists[index].name + " is " + (artists[index].evidence || "in your Spotify listening profile") + " and is on this lineup.", ...show.reasons.filter(r => !r.startsWith("Listed near"))] }));
 }

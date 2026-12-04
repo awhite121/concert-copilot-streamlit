@@ -124,13 +124,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ ope
     if (operation === "event") {
       return json(await findEvent(eventInput.parse(input), owner, true));
     }
+    if (operation === "import-listening") {
+      if (!current.connected) return json({ error: "Connect Spotify to import listening history." }, 401);
+      const { names } = z.object({ names: z.array(z.string().trim().min(1).max(500)).min(1).max(50) }).parse(input);
+      await updateAccount(owner, prev => {
+        if (!prev.spotifyToken) throw new ServiceError("Reconnect Spotify.", 401);
+        return { ...prev, listeningHistory: [...new Set([...(prev.listeningHistory || []), ...names])] };
+      });
+      return json({ ok: true });
+    }
     if (operation === "spotify-profile") {
       if (!current.connected) return json({ error: "Connect Spotify to view listening taste." }, 401);
       return json(await spotifyProfile(owner));
     }
     if (operation === "disconnect") {
       if (current.connected) {
-        await updateAccount(owner, previous => ({ ...previous, spotifyToken: undefined }));
+        await updateAccount(owner, previous => ({ ...previous, spotifyToken: undefined, listeningHistory: undefined }));
         await bindSession(current.key);
       }
       return json({ ok: true });

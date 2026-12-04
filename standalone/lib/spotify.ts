@@ -58,7 +58,7 @@ async function exchange(input: Record<string, string>, old?: Token): Promise<Tok
   return { ...result, refresh_token: result.refresh_token || old?.refresh_token, expires_at: Date.now() + result.expires_in * 1000 };
 }
 
-async function spotifyGet(path: "me" | "me/top/artists?limit=50", token: Token) {
+async function spotifyGet(path: string, token: Token) {
   const response = await fetch("https://api.spotify.com/v1/" + path, { headers: { Authorization: "Bearer " + token.access_token }, cache: "no-store", signal: AbortSignal.timeout(7000) });
   if (!response.ok) throw new ServiceError(response.status === 403 ? "This Spotify account is outside the app’s allowed access." : "Spotify profile is temporarily unavailable.", response.status === 403 ? 403 : 502);
   return response.json();
@@ -109,7 +109,34 @@ export async function spotifyProfile(owner: string) {
       } else throw error;
     }
   }
-  const [me, top] = await Promise.all([spotifyGet("me", token), spotifyGet("me/top/artists?limit=50", token)]);
-  const artists = z.object({ items: z.array(z.object({ name: z.string(), external_urls: z.object({ spotify: z.string().optional() }).optional() })) }).parse(top);
-  return { name: profile.parse(me).display_name || "Spotify listener", artists: artists.items.map(a => ({ name: a.name, url: safeUrl(a.external_urls?.spotify) })) };
+  const artist = z.object({ name: z.string(), external_urls: z.object({ spotify: z.string().optional() }).optional() });
+  const page = z.object({ items: z.array(artist), total: z.number(), next: z.string().nullable() });
+  const ranges = ["long_term", "medium_term", "short_term"];
+  const lists = await Promise.allSettled(ranges.map(async range => {
+    const items: z.infer<typeof artist>[] = [];
+    while (true) {
+      const batch = page.parse(await spotifyGet("me/top/artists?time_range=" + range + "&limit=50&offset=" + items.length, token));
+      items.push(...batch.items);
+      if (!batch.next || !batch.items.length || items.length >= batch.total) break;
+    }
+    return items;
+  }));
+  const artists = new Map<string, { name: string; url?: string; evidence: string }>();
+  const labels = ["long-term", "medium-term", "short-term"];
+  for (const [i, list] of lists.entries()) {
+    if (list.status !== "fulfilled") continue;
+    for (const [index, item] of list.value.entries()) {
+      const key = item.name.toLowerCase();
+      if (!artists.has(key)) artists.set(key, { name: item.name, url: safeUrl(item.external_urls?.spotify), evidence: "#" + (index + 1) + " on your " + labels[i] + " Spotify artist list" });
+    }
+  }
+  if (!artists.size && !account.listeningHistory?.length && lists.every(list => list.status === "rejected")) throw new ServiceError("Spotify listening data is temporarily unavailable.", 502);
+  const snapshot = [...artists.values()].map(item => item.name);
+  const current = snapshot.some(name => !account.listeningHistory?.includes(name))
+    ? await updateAccount(owner, prev => prev.spotifyToken ? { ...prev, listeningHistory: [...new Set([...(prev.listeningHistory || []), ...snapshot])] } : prev)
+    : account;
+  for (const name of current.listeningHistory || []) {
+    if (!artists.has(name.toLowerCase())) artists.set(name.toLowerCase(), { name, evidence: "in your Spotify listening history" });
+  }
+  return { name: "Your Spotify artists", artists: [...artists.values()], partial: lists.some(list => list.status === "rejected") };
 }

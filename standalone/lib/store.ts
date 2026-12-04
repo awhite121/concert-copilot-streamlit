@@ -10,7 +10,7 @@ import { ServiceError } from "./catalog";
 type Document<T> = { value: T; revision: number };
 type Credentials = { owner?: string };
 export type Journal = { eventId: string; at: string; action?: Mark["action"]; attendance?: boolean; reason?: string; context?: Mark["context"]; version: string };
-export type Account = { personal: Personal; calendarToken?: string; spotifyToken?: string; journal: Journal[] };
+export type Account = { personal: Personal; listeningHistory?: string[]; calendarToken?: string; spotifyToken?: string; journal: Journal[] };
 const blankAccount = (): Account => ({ personal: emptyPersonal(), journal: [] });
 const local = !process.env.VERCEL && !process.env.AWS_LAMBDA_FUNCTION_NAME;
 const postgres = process.env.DATABASE_URL;
