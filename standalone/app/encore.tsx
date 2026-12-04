@@ -216,7 +216,9 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
       if (!controller.signal.aborted && searchRequest.current === controller) {
         setResult(data);
         if (next.demo) localStorage.setItem("encore-demo-search", JSON.stringify(next));
-        else void api("remember", next, controller.signal).catch(() => {});
+        else void api<{ searches: Search[] }>("remember", next, controller.signal).then(({ searches }) => {
+          if (!controller.signal.aborted) setAccount(p => ({ ...p, personal: { ...p.personal, lastSearch: next, searches } }));
+        }).catch(() => {});
       }
     } catch (err) {
       if (!controller.signal.aborted) setError((err as Error).message);
@@ -434,7 +436,7 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
         })()}</>}
       </section>}
       {tab === "Calendar" && <ShowCalendar demo={demo} key={mode} marks={marks} results={ranked} zone={marketFor(query.market).zone} open={openShow} plan={show => openShow(show, true)} download={downloadCalendar}/>}
-      {tab === "Profile" && <Profile historyChanged={() => setRetryTaste(n => n + 1)} personal={personal} demo={demo} connected={account.connected} notify={text => setNotice({ text })} update={value => setAccount(p => ({ ...p, [demo ? "demo" : "personal"]: value }))} refresh={() => void api<Bootstrap>("session", {}).then(value => setAccount(p => ({ ...value, demo: p.demo })))}/>}
+      {tab === "Profile" && <Profile replay={search => { setQuery(search); navigate("Discover"); void run(search); }} historyChanged={() => setRetryTaste(n => n + 1)} personal={personal} demo={demo} connected={account.connected} notify={text => setNotice({ text })} update={value => setAccount(p => ({ ...p, [demo ? "demo" : "personal"]: value }))} refresh={() => void api<Bootstrap>("session", {}).then(value => setAccount(p => ({ ...value, demo: p.demo })))}/>}
     </main>}
     {notice && <div className="toast" role="status"><span>{notice.text}</span>{notice.undo && <button onClick={notice.undo}>Undo</button>}<button aria-label="Dismiss message" onClick={() => setNotice(undefined)}><X size={17}/></button></div>}
     {selected && <ShowDialog key={selected.id + String(plannerOnOpen)} startPlanning={plannerOnOpen} show={selected} mark={markForShow(personal.marks, selected)} close={() => setOpen(undefined)} act={(action, reason, attendance) => void feedback(selected, action, reason, attendance)} demo={demo} search={{ ...(applied || query), market: detailMarket }} taste={personal.taste} follow={changeFollow} ask={() => { setOpen(undefined); setCopilot({ event: selected }); }}/>}
@@ -442,8 +444,8 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
   </>;
 }
 
-function Profile({ historyChanged, personal, demo, connected, notify, update, refresh }: {
-  historyChanged: () => void; personal: Personal; demo: boolean; connected: boolean; notify: (value: string) => void;
+function Profile({ replay, historyChanged, personal, demo, connected, notify, update, refresh }: {
+  replay: (search: Search) => void; historyChanged: () => void; personal: Personal; demo: boolean; connected: boolean; notify: (value: string) => void;
   update: (value: Personal) => void; refresh: () => void;
 }) {
   const [taste, setTaste] = useState(personal.taste);
@@ -524,6 +526,8 @@ function Profile({ historyChanged, personal, demo, connected, notify, update, re
             } catch (error) { notify((error as Error).message); } finally { setLoading(false); }
           }}/></label></div>}
         {spotify && <><h3>{spotify.name}</h3><ul>{spotify.artists.map(a => <li key={a.name}>{a.url ? <a href={a.url} target="_blank" rel="noreferrer">{a.name}</a> : a.name}</li>)}</ul></>}
+        {!!personal.searches?.length && <details><summary>Past concert searches ({personal.searches.length})</summary><ul>{personal.searches.map(search =>
+          <li key={JSON.stringify(search)}><button className="textLink" onClick={() => replay(search)}>{marketFor(search.market).city} · {search.start} to {search.end} · {search.radius} mi{search.genres.length ? " · " + search.genres.join(", ") : ""}{search.budget ? " · Budget " + search.budget : ""}</button></li>)}</ul></details>}
         <h2>Show history</h2>
         <p>{Object.values(personal.marks).filter(m => m.action === "save").length} saved · {Object.values(personal.marks).filter(m => m.attendedAt).length} attended</p>
       </section>

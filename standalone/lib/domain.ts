@@ -34,13 +34,14 @@ export type MarketId = z.infer<typeof marketSchema>;
 export const marketFor = (id: MarketId) => markets.find(m => m.id === id)!;
 export const dateSchema = z.iso.date();
 export const genreSchema = z.enum(genres);
-export const searchSchema = z.object({
+export const savedSearchSchema = z.object({
   market: marketSchema, start: dateSchema, end: dateSchema,
   genres: z.array(genreSchema).max(genres.length).default([]),
   radius: z.number().int().min(5).max(75).default(25),
   budget: z.number().min(1).max(10000).optional(),
   demo: z.boolean().default(false),
-}).refine(s => s.end >= s.start && DateTime.fromISO(s.end).diff(DateTime.fromISO(s.start), "days").days <= 180, "Choose an end date within 180 days of the start date.");
+});
+export const searchSchema = savedSearchSchema.refine(s => s.end >= s.start && DateTime.fromISO(s.end).diff(DateTime.fromISO(s.start), "days").days <= 180, "Choose an end date within 180 days of the start date.");
 export type Search = z.infer<typeof searchSchema>;
 export type Artist = { name: string; id?: string };
 export type Show = {
@@ -57,7 +58,7 @@ export type Ranked = Show & { score: number; reasons: string[] };
 export type Action = "save" | "maybe" | "hide";
 export type Mark = { event: Show; action?: Action; reason?: string; updatedAt: string; attendedAt?: string; context?: Search; ranker?: string };
 export type Taste = { market: MarketId; genres: Genre[]; artists: Artist[]; venues: string[] };
-export type Personal = { taste: Taste; marks: Record<string, Mark>; lastSearch?: Search };
+export type Personal = { taste: Taste; marks: Record<string, Mark>; lastSearch?: Search; searches?: Search[] };
 export type Bootstrap = { personal: Personal; demo: Personal; durable: boolean; live: boolean; spotify: boolean; copilot: boolean; connected: boolean };
 export const passReasons = { "wrong-date": "Wrong date", "too-far": "Too far", "too-expensive": "Too expensive", artist: "Not my artist" } as const;
 export const rankerVersion = "encore-personal-v2.1";

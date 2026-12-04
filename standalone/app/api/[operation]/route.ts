@@ -5,7 +5,7 @@ import { buildNightPlan, eventInput, findArtists, findEvent, planRequest, search
 import { askSchema, guidedCopilot, modelCopilot } from "../../../lib/copilot";
 import { sameOrigin } from "../../../lib/request";
 import { activeCatalogProviders, ServiceError } from "../../../lib/catalog";
-import { emptyPersonal, genreSchema, marketSchema, normalize, passReasons, rankerVersion, searchSchema, type Mark } from "../../../lib/domain";
+import { emptyPersonal, genreSchema, marketSchema, normalize, passReasons, rankerVersion, savedSearchSchema, searchSchema, type Mark } from "../../../lib/domain";
 import { bindSession, calendarAccess, publishNight, databaseReady, limitRequests, readAccount, session, updateAccount } from "../../../lib/store";
 import { spotifyProfile, spotifyReady } from "../../../lib/spotify";
 
@@ -51,10 +51,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ ope
       return json({ path: token ? "/api/subscriptions/" + token + ".ics" : null });
     }
     if (operation === "remember") {
-      const search = searchSchema.parse(input);
+      const search = savedSearchSchema.refine(s => s.start <= s.end).parse(input);
       if (!databaseReady || search.demo) return json({ ok: true });
-      await updateAccount(owner, prev => ({ ...prev, personal: { ...prev.personal, lastSearch: search } }));
-      return json({ ok: true });
+      const account = await updateAccount(owner, prev => {
+        const prior = prev.personal.searches || (prev.personal.lastSearch ? [prev.personal.lastSearch] : []);
+        const searches = [search, ...prior.filter(s => JSON.stringify(s) !== JSON.stringify(search))];
+        return { ...prev, personal: { ...prev.personal, lastSearch: search, searches } };
+      });
+      return json({ searches: account.personal.searches });
     }
     if (operation === "feedback") {
       const { attendance, reason, context, ...requestEvent } = feedbackInput.parse(input);
