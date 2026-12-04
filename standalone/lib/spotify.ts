@@ -110,14 +110,20 @@ export async function spotifyProfile(owner: string) {
     }
   }
   const artist = z.object({ name: z.string(), external_urls: z.object({ spotify: z.string().optional() }).optional() });
-  const page = z.object({ items: z.array(artist), total: z.number(), next: z.string().nullable() });
+  const page = z.object({ items: z.array(z.union([artist.extend({ artists: z.array(artist) }), artist])), total: z.number(), next: z.string().nullable() });
   const ranges = ["long_term", "medium_term", "short_term"];
-  const lists = await Promise.allSettled(ranges.map(async range => {
+  const requests = (["artists", "tracks"] as const).flatMap(kind => ranges.map(range => ({ kind, range })));
+  const lists = await Promise.allSettled(requests.map(async ({ kind, range }) => {
     const items: z.infer<typeof artist>[] = [];
+    let offset = 0;
     while (true) {
-      const batch = page.parse(await spotifyGet("me/top/artists?time_range=" + range + "&limit=50&offset=" + items.length, token));
-      items.push(...batch.items);
-      if (!batch.next || !batch.items.length || items.length >= batch.total) break;
+      const batch = page.parse(await spotifyGet("me/top/" + kind + "?time_range=" + range + "&limit=50&offset=" + offset, token));
+      for (const item of batch.items) {
+        if ("artists" in item) items.push(...item.artists);
+        else if (kind === "artists") items.push(item);
+      }
+      offset += batch.items.length;
+      if (!batch.next || !batch.items.length || offset >= batch.total) break;
     }
     return items;
   }));
@@ -127,7 +133,7 @@ export async function spotifyProfile(owner: string) {
     if (list.status !== "fulfilled") continue;
     for (const [index, item] of list.value.entries()) {
       const key = item.name.toLowerCase();
-      if (!artists.has(key)) artists.set(key, { name: item.name, url: safeUrl(item.external_urls?.spotify), evidence: "#" + (index + 1) + " on your " + labels[i] + " Spotify artist list" });
+      if (!artists.has(key)) artists.set(key, { name: item.name, url: safeUrl(item.external_urls?.spotify), evidence: requests[i].kind === "artists" ? "#" + (index + 1) + " on your " + labels[i] + " Spotify artist list" : "credited on one of your " + labels[i % 3] + " top Spotify tracks" });
     }
   }
   if (!artists.size && !account.listeningHistory?.length && lists.every(list => list.status === "rejected")) throw new ServiceError("Spotify listening data is temporarily unavailable.", 502);
