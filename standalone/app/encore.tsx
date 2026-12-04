@@ -29,16 +29,28 @@ function MarketInput({ market, choose }: { market: MarketId; choose: (id: Market
   const label = (id: MarketId) => { const m = marketFor(id); return `${m.city}, ${m.region} · ${m.country}`; };
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const matches = markets.filter(m => label(m.id).toLowerCase().includes(query.toLowerCase()));
-  return <div className="picker" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) { setOpen(false); setQuery(""); } }}>
+  const field = useRef<HTMLInputElement>(null);
+  const filterCities = (text: string) => markets.filter(m => label(m.id).toLowerCase().includes(text.trim().toLowerCase()));
+  const matches = filterCities(query);
+  function selectCity(id: MarketId) {
+    field.current?.setCustomValidity("");
+    choose(id);
+    setQuery("");
+    setOpen(false);
+  }
+  return <div className="picker" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) { setOpen(false); if (query.trim() && matches.length === 1) selectCity(matches[0].id); } }}>
     <label htmlFor="market">City</label>
-    <div className="inputIcon"><MapPin size={17}/><input id="market" value={open ? query : label(market)} placeholder={label(market)} autoComplete="off" aria-expanded={open} aria-controls="market-options"
-      onFocus={() => setOpen(true)} onChange={e => setQuery(e.target.value)} onKeyDown={e => {
-        if (e.key === "Escape") { setOpen(false); setQuery(""); }
-        if (e.key === "Enter" && open && matches[0]) { e.preventDefault(); choose(matches[0].id); setOpen(false); setQuery(""); }
+    <div className="inputIcon"><MapPin size={17}/><input ref={field} id="market" value={open || query ? query : label(market)} placeholder={label(market)} autoComplete="off" aria-expanded={open} aria-controls="market-options"
+      onFocus={() => setOpen(true)} onChange={e => {
+        const value = e.target.value;
+        setQuery(value); setOpen(true);
+        e.target.setCustomValidity(value.trim() && filterCities(value).length !== 1 ? "Choose a supported city from the suggestions." : "");
+      }} onKeyDown={e => {
+        if (e.key === "Escape") { selectCity(market); }
+        if (e.key === "Enter" && open && matches.length === 1) { e.preventDefault(); selectCity(matches[0].id); }
         if (e.key === "ArrowDown") { e.preventDefault(); document.querySelector<HTMLButtonElement>("#market-options button")?.focus(); }
       }}/></div>
-    {open && <div id="market-options" className="options" aria-label="City suggestions">{matches.length ? matches.map((m, i) => <button key={m.id} type="button" onClick={() => { choose(m.id); setOpen(false); setQuery(""); }}
+    {open && <div id="market-options" className="options" aria-label="City suggestions">{matches.length ? matches.map((m, i) => <button key={m.id} type="button" onMouseDown={e => e.preventDefault()} onClick={() => selectCity(m.id)}
       onKeyDown={e => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); document.querySelectorAll<HTMLButtonElement>("#market-options button")[i + (e.key === "ArrowDown" ? 1 : -1)]?.focus(); } }}>
       {label(m.id)} {m.id === market && <Check size={14}/>}</button>) : <small>No supported city matches this search.</small>}</div>}
   </div>;
