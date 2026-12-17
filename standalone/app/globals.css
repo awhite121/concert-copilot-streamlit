@@ -328,3 +328,12 @@ button.textLink{background:none;border:0;color:var(--accent);padding:4px 0;font-
 .calendarPage .calendarCell:has(small){background:#30261b}
 .calendarPage .agendaRow{flex-wrap:wrap}
 }
+
+.venueSelect{display:flex;align-items:center;gap:8px;max-width:100%;min-width:0}
+.venueSelect select{width:auto;max-width:min(58vw,270px);min-width:0;padding:7px 10px;font-size:14px}
+.planner fieldset{margin:0;padding:0;border:0;min-width:0}
+.planner fieldset:not([hidden]){display:grid;gap:12px}
+.planner .textLink{justify-self:start}
+.planner .planHead span{color:var(--muted);font-size:13px}
+.planner .checkbox{margin-top:12px}
+.planner .timeline li{grid-template-columns:7.5em minmax(0,1fr);overflow-wrap:anywhere}

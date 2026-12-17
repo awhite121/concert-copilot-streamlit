@@ -1,5 +1,6 @@
 "use client";
 
+import { distinctShows } from "./ticket-links";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./encore";
 import { marketFor, type Search } from "../lib/domain";
@@ -42,7 +43,7 @@ export default function ShowCalendar({ demo, marks, results, zone, open, plan, s
         } catch { partial = true; }
       }
       if (!controller.signal.aborted) {
-        setMonthly(events);
+        setMonthly(distinctShows(events));
         setStatus(partial ? "Some listings are unavailable." : "");
       }
     };

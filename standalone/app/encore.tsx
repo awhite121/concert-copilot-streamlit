@@ -12,6 +12,7 @@ import FollowControls from "./follow-controls";
 import FollowingShows from "./following-shows";
 import { discoverPicks, type ListeningArtist } from "../lib/discover-picks";
 import CalendarSubscription from "./calendar-subscription";
+import { distinctShows, ticketLink } from "./ticket-links";
 import ShowCalendar from "./show-calendar";
 
 type Tab = "Discover" | "Saved" | "Calendar" | "Profile";
@@ -119,10 +120,10 @@ function Card({ show, mark, open, plan, act, hero = false }: {
       <p className="venue"><MapPin size={15}/>{show.venue} · {show.city}{show.age && " · " + show.age}</p>
       {show.reasons[0] && !show.reasons[0].startsWith("Listed near") && <p className="reason"><Sparkles size={15}/>{show.reasons[0]}</p>}
       <div className="cardLinks"><span>{show.price && priceLabel(show)}{show.price && <small>{show.price.source || show.source}</small>}</span>
-        {!!extraListings?.length && extraListings.map(listing => <a className="textLink" key={listing.id} href={listing.url} target="_blank" rel="noreferrer">{listing.source} listing <ArrowUpRight size={13}/></a>)}
+        {!!extraListings?.length && extraListings.map(listing => <a className="textLink" key={listing.id} href={ticketLink(listing.url)} target="_blank" rel="noreferrer">{listing.source} listing <ArrowUpRight size={13}/></a>)}
       </div>
       <div className="cardPrimary">
-        {show.tickets && <a className="cardTicket" href={show.tickets} target="_blank" rel="noreferrer"><Ticket size={16}/>{show.source === "Ticketmaster" ? "Get tickets" : show.source === "Venue calendar" ? "Venue listing" : "View listing"}</a>}
+        {show.tickets && <a className="cardTicket" href={ticketLink(show.tickets)} target="_blank" rel="noreferrer"><Ticket size={16}/>{show.source === "Ticketmaster" ? "Get tickets" : show.source === "Venue calendar" ? "Venue listing" : "View listing"}</a>}
         {spotify && <a className="cardSpotify" href={spotify.url} target="_blank" rel="noreferrer"><Music2 size={16}/>{spotify.label.startsWith("Find") ? "Find on Spotify" : "Spotify"}</a>}
         <button className="cardPlan" onClick={plan}><MapPin size={16}/> Plan night</button>
       </div>
@@ -226,7 +227,7 @@ export default function Encore() {
         }
       }
       if (!completed) throw new Error("Concert search could not load these dates. Please retry.");
-      const data = { events: [...events.values()], partial, source: [...sources].join(" · "), unavailable: [...unavailable] };
+      const data = { events: distinctShows([...events.values()]), partial, source: [...sources].join(" · "), unavailable: [...unavailable] };
       if (!controller.signal.aborted && searchRequest.current === controller) {
         setResult(data);
         if (next.demo) localStorage.setItem("encore-demo-search", JSON.stringify(next));
@@ -400,7 +401,12 @@ export default function Encore() {
           <div className="shortcuts">
             <button type="button" onClick={() => setQuery({ ...query, ...dateRange(query.market, "weekend") })}>This weekend</button>
             <button type="button" onClick={() => setQuery({ ...query, ...dateRange(query.market) })}>Next 30 days</button>
-            {ranked.length > 0 && <Choices label="Venue" options={["All venues", ...Array.from(new Set(ranked.map(r => r.venue))).sort()]} value={venue || "All venues"} change={v => { setVenue(v === "All venues" ? "" : v); setShowLimit(18); }}/>}
+            {ranked.length > 0 && <label className="venueSelect">Venue
+              <select value={venue} onChange={e => { setVenue(e.target.value); setShowLimit(18); }}>
+                <option value="">All venues</option>
+                {Array.from(new Set(ranked.map(r => r.venue))).sort().map(name => <option key={name}>{name}</option>)}
+              </select>
+            </label>}
             <button type="button" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}><SlidersHorizontal size={14}/> More filters</button>
             {advanced && <div className="extraFields">
               <label>Radius (miles)<input type="number" min="5" max="75" value={query.radius} onChange={e => setQuery({ ...query, radius: Number(e.target.value) })}/></label>
@@ -517,14 +523,17 @@ function ShowDialog({ show, mark, close, act, demo, search, startPlanning, taste
   const [working, setWorking] = useState(false);
   const place = [show.venue, show.address, show.city, show.region].filter(Boolean).join(", ");
   const [stop, setStop] = useState("dinner");
-  const [travel, setTravel] = useState("walk");
+  const [travel, setTravel] = useState("drive");
+  const [chat, setChat] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+  const support = show.artists.slice(1).map(a => a.name).filter(name => !show.title.includes(name));
   const [question, setQuestion] = useState("");
   const [reply, setReply] = useState("");
   async function askPlanner() {
     if (working || !question.trim()) return;
     setWorking(true);
     setProblem("");
-    setPlan(undefined);
+    setPlan(undefined); setReply("");
     const prompt = "Plan my night. " + travel + ", stop: " + stop + ". " + question.trim();
     try {
       const answer = await api<CopilotAnswer>("copilot", {
@@ -545,7 +554,7 @@ function ShowDialog({ show, mark, close, act, demo, search, startPlanning, taste
     return () => node?.close();
   }, [startPlanning]);
   async function makePlan(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault(); setProblem(""); setReply(""); setWorking(true);
+    e.preventDefault(); setProblem(""); setReply(""); setPlan(undefined); setWorking(true);
     const fields = new FormData(e.currentTarget);
     try {
       setPlan(await api<Plan>("plan", { id: show.id, market: demo ? show.id.split(":")[1] : search.market, demo, start: fields.get("start"), mode: fields.get("mode"), stop: fields.get("stop"), budget: Number(fields.get("budget")) || undefined, ticketIncluded: fields.get("ticketIncluded") === "on", buffer: Number(fields.get("buffer")) }));
@@ -564,34 +573,51 @@ function ShowDialog({ show, mark, close, act, demo, search, startPlanning, taste
       <p className="venue"><Clock size={17}/> {dateLabel(show.date)} · {show.time ? `Showtime ${localClock(show.time)}` : "Showtime to be announced"} · {show.zone}</p>
       {show.age && <p>{show.age}</p>}
       {show.doors && <p>Doors {DateTime.fromISO(show.doors.includes("T") ? show.doors : show.date + "T" + show.doors, { zone: show.zone }).toFormat("h:mm a")}</p>}
-      <p>{priceLabel(show)} {show.price && `· ${show.price.source || show.source}`}</p>
+      {show.price && <p>{priceLabel(show)} · {show.price.source || show.source}</p>}
+      {!planning && support.length > 0 && <p>Also playing: {new Intl.ListFormat("en").format(support)}</p>}
+      {!planning && show.address && <p>{show.address}</p>}
       {["canceled", "postponed", "rescheduled"].includes(show.status) && <p className="callout">Event status: {show.status}. Check the original listing for updates.</p>}
       {!planning && show.description && <p>{show.description}</p>}
       {!planning && <> <FollowControls show={show} taste={taste} change={follow}/>
       {show.reasons.some(why => !why.startsWith("Listed near")) && <><h3>Why this fits</h3><ul>{show.reasons.filter(why => !why.startsWith("Listed near")).slice(0,2).map(why => <li key={why}>{why}</li>)}</ul></>}
-      {show.presale?.map(entry => <p key={entry.name + entry.start}><strong>Presale {entry.name}</strong> {entry.start && DateTime.fromISO(entry.start).setZone(show.zone).toFormat("MMM d, h:mm a")} {entry.end && "to " + DateTime.fromISO(entry.end).setZone(show.zone).toFormat("MMM d, h:mm a")} {(entry.url || show.tickets) && <a href={entry.url || show.tickets} target="_blank" rel="noreferrer">{entry.url ? "Presale details" : "Original listing"}</a>}</p>)}
+      {show.presale?.map(entry => <p key={entry.name + entry.start}><strong>Presale {entry.name}</strong> {entry.start && DateTime.fromISO(entry.start).setZone(show.zone).toFormat("MMM d, h:mm a")} {entry.end && "to " + DateTime.fromISO(entry.end).setZone(show.zone).toFormat("MMM d, h:mm a")} {(entry.url || show.tickets) && <a href={ticketLink(entry.url || show.tickets)} target="_blank" rel="noreferrer">{entry.url ? "Presale details" : "Original listing"}</a>}</p>)}
       </>}
       <div className="inlineActions">
-        {show.tickets && <a className="primary button" href={show.tickets} target="_blank" rel="noreferrer">{show.source === "SeatGeek" ? "View listings" : show.source === "Songkick" ? "Event listing" : "Get tickets"} <ArrowUpRight size={16}/></a>}
+        {show.tickets && <a className="primary button" href={ticketLink(show.tickets)} target="_blank" rel="noreferrer">{show.source === "SeatGeek" ? "View listings" : show.source === "Songkick" ? "Event listing" : "Get tickets"} <ArrowUpRight size={16}/></a>}
+        {show.listings?.filter(item => item.url && item.url !== show.tickets).map(item => <a className="textLink" key={item.id} href={ticketLink(item.url)} target="_blank" rel="noreferrer">{item.source} ↗</a>)}
         <a className="textLink" href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(place)} target="_blank" rel="noreferrer">View map ↗</a>
         <button className="textLink" onClick={() => setPlanning(!planning)}>{planning ? "Show details" : "Plan my night"}</button>
         {past && <button className="secondary" onClick={() => act(mark?.action, mark?.reason, !mark?.attendedAt)}>{mark?.attendedAt ? "Remove attendance" : "Mark attended"}</button>}
       </div>
-      {planning && <form className="planner" onChange={e => { if (e.target instanceof HTMLInputElement && e.target.name) setPlan(undefined); }} onSubmit={makePlan}>
+      {planning && <form className="planner" onChange={e => { if (e.target instanceof HTMLInputElement && e.target.name) setPlan(undefined); }} onSubmit={e => { if (chat) { e.preventDefault(); void askPlanner(); } else void makePlan(e); }}>
         <h3>Plan my night</h3>
-        <div className="planChat"><input aria-label="Ask about this night" placeholder="Dinner under $35 near the venue" value={question} maxLength={500} onChange={e => setQuestion(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void askPlanner(); } }}/>
+        <fieldset disabled={working}>
+        <div className="planHead">
+          <span>{chat ? "Ask about the show and nearby spots" : "Before the show, near the venue"}</span>
+          <button type="button" className="textLink" onClick={() => { setChat(!chat); setPlan(undefined); setProblem(""); setReply(""); }}>{chat ? "Plan a route" : "Ask instead"}</button>
+        </div>
+        <div className="segments">{["dinner","drinks","coffee","parking","none"].map(id => <button type="button" key={id} aria-pressed={id===stop} onClick={() => { setPlan(undefined); setStop(id); setReply(""); }}>{id==="none"?"Just the show":id}</button>)}</div>
+        <input type="hidden" name="stop" value={stop}/>
+        {stop !== "none" && <div className="planHead"><a href={"https://www.yelp.com/search?find_desc="+encodeURIComponent(nearby)+"&find_loc="+encodeURIComponent(place)} target="_blank" rel="noreferrer">Nearby on Yelp ↗</a><a href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(nearby+" near "+place)} target="_blank" rel="noreferrer">Explore on Maps ↗</a></div>}
+        {chat && <>
+        <div className="planChat"><input aria-label="Ask about this night" placeholder="Dinner under $35 near the venue" value={question} maxLength={500} onChange={e => { setQuestion(e.target.value); setPlan(undefined); setReply(""); }} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void askPlanner(); } }}/>
           <button className="primary" type="button" disabled={working || !question.trim()} onClick={askPlanner}>Ask</button></div>
         {reply && <p className="chatResponse">{reply}</p>}
-        <div className="segments">{["dinner","drinks","coffee","parking","none"].map(id => <button type="button" key={id} aria-pressed={id===stop} onClick={() => { setPlan(undefined); setStop(id); }}>{id==="none"?"Just the show":id}</button>)}</div>
-        <input type="hidden" name="stop" value={stop}/>
-        <div className="planHead"><a href={"https://www.yelp.com/search?find_desc="+encodeURIComponent(nearby)+"&find_loc="+encodeURIComponent(place)} target="_blank" rel="noreferrer">Nearby on Yelp ↗</a><a href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(nearby+" near "+place)} target="_blank" rel="noreferrer">Explore on Maps ↗</a></div>
-        <label>Starting point<input name="start" placeholder="Neighborhood or landmark (optional)" maxLength={100}/></label>
+        </>}
+        <fieldset className="routeFields" disabled={chat} hidden={chat}>
+        <label>Starting point in {show.city}<input name="start" placeholder="Street address or landmark (optional)" maxLength={100}/></label>
         <div className="segments">{["walk","drive","transit","rideshare"].map(id => <button key={id} type="button" aria-pressed={travel===id} onClick={() => { setPlan(undefined); setTravel(id); }}>{id}</button>)}</div>
         <input type="hidden" name="mode" value={travel}/>
+        <button type="button" className="textLink" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>{advanced ? "Hide budget & timing" : "Budget & timing"}</button>
+        <div hidden={!advanced}>
         <div className="viewFilters"><label>Budget per person<input name="budget" type="number" min="1" max="10000" placeholder="Optional"/></label><label>Arrival buffer (minutes)<input name="buffer" type="number" min="0" max="120" defaultValue="20" required/></label></div>
         <label className="checkbox"><input type="checkbox" name="ticketIncluded"/> Include the ticket in my budget</label>
+        </div>
         <button className="primary" disabled={working} type="submit">{working ? "Building your plan…" : "Build itinerary"}</button>
+        </fieldset>
+        </fieldset>
         {problem && <p role="alert">{problem}</p>}
+        {plan && !chat && travel === "walk" && parseInt(plan.steps[0]?.note || "0", 10) >= 30 && <p role="status">That’s a long walk. Try Drive or Transit above and rebuild your route.</p>}
         {plan && <PlanView plan={plan}/>}
       </form>}
     </div>
