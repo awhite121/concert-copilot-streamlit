@@ -7,10 +7,11 @@ import {
   dateLabel, dateRange, defaultSearch, emptyPersonal, genres, localClock, marketFor, marketSchema, markets,
   markForShow, passReasons, priceLabel, rank, type Action, type Bootstrap, type Genre, type MarketId, type Mark, type Personal, type Ranked, type Search, type Show,
 } from "../lib/domain";
-import { publicShowPath, returningSearch, setFollow, type FollowTarget } from "../lib/following";
+import { returningSearch, setFollow, type FollowTarget } from "../lib/following";
 import FollowControls from "./follow-controls";
 import FollowingShows from "./following-shows";
 import { discoverPicks, type ListeningArtist } from "../lib/discover-picks";
+import CalendarSubscription from "./calendar-subscription";
 import ShowCalendar from "./show-calendar";
 
 type Tab = "Discover" | "Saved" | "Calendar" | "Profile";
@@ -25,47 +26,44 @@ export async function api<T>(operation: string, data: object, signal?: AbortSign
   return value as T;
 }
 
-function MarketInput({ market, choose }: { market: MarketId; choose: (id: MarketId) => void }) {
-  const label = (id: MarketId) => { const m = marketFor(id); return `${m.city}, ${m.region} · ${m.country}`; };
-  const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
-  const filterCities = (text: string) => markets.filter(m => label(m.id).toLowerCase().includes(text.trim().toLowerCase()));
-  const matches = filterCities(query);
-  function selectCity(id: MarketId) {
-    field.current?.setCustomValidity("");
-    choose(id);
-    setQuery("");
-    setOpen(false);
-  }
-  return <div className="picker" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) { setOpen(false); if (query.trim() && matches.length === 1) selectCity(matches[0].id); } }}>
-    <label htmlFor="market">City</label>
-    <div className="inputIcon"><MapPin size={17}/><input ref={field} id="market" value={open || query ? query : label(market)} placeholder={label(market)} autoComplete="off" aria-expanded={open} aria-controls="market-options"
-      onFocus={() => setOpen(true)} onChange={e => {
-        const value = e.target.value;
-        setQuery(value); setOpen(true);
-        e.target.setCustomValidity(value.trim() && filterCities(value).length !== 1 ? "Choose a supported city from the suggestions." : "");
-      }} onKeyDown={e => {
-        if (e.key === "Escape") { selectCity(market); }
-        if (e.key === "Enter" && open && matches.length === 1) { e.preventDefault(); selectCity(matches[0].id); }
-        if (e.key === "ArrowDown") { e.preventDefault(); document.querySelector<HTMLButtonElement>("#market-options button")?.focus(); }
-      }}/></div>
-    {open && <div id="market-options" className="options" aria-label="City suggestions">{matches.length ? matches.map((m, i) => <button key={m.id} type="button" onMouseDown={e => e.preventDefault()} onClick={() => selectCity(m.id)}
-      onKeyDown={e => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); document.querySelectorAll<HTMLButtonElement>("#market-options button")[i + (e.key === "ArrowDown" ? 1 : -1)]?.focus(); } }}>
-      {label(m.id)} {m.id === market && <Check size={14}/>}</button>) : <small>No supported city matches this search.</small>}</div>}
+function Collection({ title, children }: { title: string; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  return <div><button type="button" className="textLink" onClick={() => dialog.current?.showModal()}>{title} ↗</button>
+    <dialog ref={dialog} className="chooseDialog"><button className="closeDialog" aria-label="Close" onClick={() => dialog.current?.close()}><X/></button>
+      <h3>{title}</h3>{children}
+    </dialog></div>;
+}
+
+function Choices({ label, options, value, change }: {label: string; options: string[]; value: string; change: (value: string) => void}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [term, setTerm] = useState("");
+  return <div className="choice"><span className="fieldLabel">{label}</span>
+    <button type="button" className="choiceTrigger" onClick={() => { setTerm(""); dialog.current?.showModal(); }}>{value}</button>
+    <dialog ref={dialog} className="chooseDialog">
+      <button type="button" className="closeDialog" aria-label="Close" onClick={() => dialog.current?.close()}><X/></button>
+      <h3>{label}</h3>
+      <input type="search" placeholder={"Search " + label.toLowerCase()} value={term} onChange={e => setTerm(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); dialog.current?.querySelector<HTMLButtonElement>(".choiceList button")?.click(); } }}/>
+      <div className="choiceList">{options.filter(item => item.toLowerCase().includes(term.trim().toLowerCase())).map(item =>
+        <button key={item} type="button" aria-pressed={item === value} onClick={() => { change(item); dialog.current?.close(); }}>{item}</button>)}</div>
+    </dialog>
   </div>;
 }
 
+function MarketInput({ market, choose }: { market: MarketId; choose: (id: MarketId) => void }) {
+  const cities = markets.map(m => m.city + ", " + m.region);
+  return <Choices label="City" options={cities} value={cities[markets.findIndex(m => m.id === market)]} change={city => choose(markets[cities.indexOf(city)].id)}/>;
+}
+
 function Genres({ value, change }: { value: Genre[]; change: (value: Genre[]) => void }) {
-  const [query, setQuery] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
   const toggle = (g: Genre) => change(value.includes(g) ? value.filter(v => v !== g) : [...value, g]);
-  return <div className="picker"><span className="fieldLabel">Genres</span><details className="genres">
-    <summary><Music2 size={17}/> {value.length ? `${value.length} selected` : "All genres"} <ChevronDown size={15}/></summary>
-    <div className="options genreOptions">
-      <input aria-label="Search genres" placeholder="Search genres" value={query} onChange={e => setQuery(e.target.value)}/>
+  return <div className="picker"><span className="fieldLabel">Genres</span>
+    <button className="choiceTrigger" type="button" onClick={() => dialog.current?.showModal()}><Music2 size={17}/> {value.length ? `${value.length} selected` : "All genres"} </button>
+    <dialog className="chooseDialog" ref={dialog}><h3>Genres</h3><div className="choiceList">
+
       <button type="button" onClick={() => change([])}>All genres {!value.length && <Check size={14}/>}</button>
-      {genres.filter(g => g.toLowerCase().includes(query.toLowerCase())).map(g => <label key={g}><input type="checkbox" checked={value.includes(g)} onChange={() => toggle(g)}/>{g}</label>)}
-    </div></details>
+      {genres.map(g => <label key={g}><input type="checkbox" checked={value.includes(g)} onChange={() => toggle(g)}/>{g}</label>)}
+    </div><button className="primary" type="button" onClick={() => dialog.current?.close()}>Done</button></dialog>
     {!!value.length && <div className="chips">{value.map(g => <button type="button" key={g} onClick={() => toggle(g)} aria-label={`Remove ${g}`}>{g}<X size={13}/></button>)}</div>}
   </div>;
 }
@@ -119,13 +117,13 @@ function Card({ show, mark, open, plan, act, hero = false }: {
       <h3><button onClick={open}>{title}<ArrowUpRight size={17}/></button></h3>
       {show.title !== title && <p className="tour">{show.title}</p>}
       <p className="venue"><MapPin size={15}/>{show.venue} · {show.city}{show.age && " · " + show.age}</p>
-      <p className="reason"><Sparkles size={15}/>{show.reasons[0]}</p>
-      <div className="cardLinks"><span>{priceLabel(show)}{show.price && <small>{show.price.source || show.source}</small>}</span>
+      {show.reasons[0] && !show.reasons[0].startsWith("Listed near") && <p className="reason"><Sparkles size={15}/>{show.reasons[0]}</p>}
+      <div className="cardLinks"><span>{show.price && priceLabel(show)}{show.price && <small>{show.price.source || show.source}</small>}</span>
         {!!extraListings?.length && extraListings.map(listing => <a className="textLink" key={listing.id} href={listing.url} target="_blank" rel="noreferrer">{listing.source} listing <ArrowUpRight size={13}/></a>)}
       </div>
       <div className="cardPrimary">
         {show.tickets && <a className="cardTicket" href={show.tickets} target="_blank" rel="noreferrer"><Ticket size={16}/>{show.source === "Ticketmaster" ? "Get tickets" : show.source === "Venue calendar" ? "Venue listing" : "View listing"}</a>}
-        {spotify && <a className="cardSpotify" href={spotify.url} target="_blank" rel="noreferrer"><Music2 size={16}/>{spotify.label}</a>}
+        {spotify && <a className="cardSpotify" href={spotify.url} target="_blank" rel="noreferrer"><Music2 size={16}/>{spotify.label.startsWith("Find") ? "Find on Spotify" : "Spotify"}</a>}
         <button className="cardPlan" onClick={plan}><MapPin size={16}/> Plan night</button>
       </div>
       <div className="cardActions">
@@ -141,7 +139,7 @@ function Card({ show, mark, open, plan, act, hero = false }: {
   </article>;
 }
 
-export default function Encore({ lineup }: { lineup: ReactNode }) {
+export default function Encore() {
   const [account, setAccount] = useState<Bootstrap>(initial);
   const [mode, setMode] = useState<"intro" | "demo" | "manual">("intro");
   const [tab, setTab] = useState<Tab>("Discover");
@@ -160,10 +158,8 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
   const [spotifyProblem, setSpotifyProblem] = useState(false);
   const [retryTaste, setRetryTaste] = useState(0);
   const [showLimit, setShowLimit] = useState(18);
-  const [localOnly, setLocalOnly] = useState(false);
   const [venue, setVenue] = useState("");
-  const [day, setDay] = useState("");
-  const [genre, setGenre] = useState("");
+  const [advanced, setAdvanced] = useState(false);
   const [savedView, setSavedView] = useState<"shows" | "following">("shows");
   const [detailMarket, setDetailMarket] = useState<MarketId>("austin");
   const [savedFilter, setSavedFilter] = useState("save");
@@ -195,7 +191,7 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
     searchRequest.current?.abort();
     const controller = new AbortController();
     searchRequest.current = controller;
-    setBusy(true); setError(""); setResult(undefined); setApplied(next); setShowLimit(18); setLocalOnly(false); setVenue(""); setGenre(""); setDay("");
+    setBusy(true); setError(""); setResult(undefined); setApplied(next); setShowLimit(18); setVenue("");
     try {
       await bootstrapRequest.current?.catch(() => undefined);
       if (controller.signal.aborted) return;
@@ -256,7 +252,7 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
     }
     const city = marketSchema.safeParse(requested.get("city"));
     const sharedId = city.success ? requested.get("show") : null;
-    const prior = requested.get("home") === "1" ? "intro" : status || city.success ? "manual" : localStorage.getItem("encore-mode");
+    const prior: string | null = requested.get("home") === "1" ? "intro" : status || city.success ? "manual" : requested.get("demo") === "1" ? "demo" : "intro";
     if (requested.get("home") === "1") localStorage.setItem("encore-mode", "intro");
     else if (status || city.success) localStorage.setItem("encore-mode", "manual");
     let demoState: Personal | undefined;
@@ -347,8 +343,7 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
   }
 
   const ranked = useMemo(() => result && applied ? rank(result.events, personal, applied).filter(r => markForShow(personal.marks, r)?.action !== "hide") : [], [result, applied, personal]);
-  const isVenueListing = (show: Show) => show.source === "Venue calendar" || show.listings?.some(l => l.source === "Venue calendar");
-  const visible = ranked.filter(r => (!localOnly || isVenueListing(r)) && (!venue || r.venue === venue) && (!day || r.date === day) && (!genre || r.genres.includes(genre as Genre)));
+  const visible = ranked.filter(r => !venue || r.venue === venue);
   const personalView = sort ? sort === "match" : demo || account.connected || !!(personal.taste.genres.length || personal.taste.artists.length || personal.taste.venues.length || Object.keys(personal.marks).length);
   const personalRanks = useMemo(() => applied && result ? rank(result.events, personal, { ...applied, genres: [] }) : [], [applied, result, personal]);
   const byId = new Map(personalRanks.map(show => [show.id, show]));
@@ -374,35 +369,26 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
   return <>
     <header className="top"><div className="shell topInner">
       <button className="brand" aria-label="Encore home" onClick={goHome}><span className="brandMark"><AudioLines size={21}/></span>encore<span className="brandDot">.</span></button>
-      {mode !== "intro" ? <nav aria-label="Main navigation">{tabs.map(({ name, icon: Icon }) => <button key={name} aria-current={tab === name ? "page" : undefined} onClick={() => navigate(name)}><Icon size={19}/><span>{name}</span></button>)}<button className="assistantNav" onClick={() => setCopilot({})}><Sparkles size={19}/><span>AI Assistant</span></button></nav> : <span className="brandCaption">THE CONCERT FINDER</span>}
+      {mode !== "intro" ? <nav aria-label="Main navigation">{tabs.map(({ name, icon: Icon }) => <button key={name} aria-current={tab === name ? "page" : undefined} onClick={() => navigate(name)}><Icon size={19}/><span>{name}</span></button>)}<button className="assistantNav" onClick={() => setCopilot({})}><Sparkles size={19}/><span>AI Assistant</span></button></nav> : <span className="brandCaption">LIVE MUSIC</span>}
       {mode !== "intro" && <button className="secondary" onClick={goHome}>Home</button>}
       {demo && <button className="topMode" onClick={() => enter("manual")}>Exit demo <ArrowUpRight size={15}/></button>}
     </div></header>
     {mode === "intro" ? <main className="shell landing">
       <section className="intro">
         <div className="introCopy">
-          <div className="kicker"><span/> YOUR NIGHT STARTS HERE</div>
-          <h1>Find your next <em>unforgettable</em> show.</h1>
-          <p>Find concerts that fit your taste, save the ones you love, and make a night of it.</p>
+          <h1>Find your<br/>next <em>show.</em></h1>
+          <p>Discover live music near you or match concerts to your Spotify listening.</p>
           <div className="entryActions">
             <button className="primary" onClick={() => enter("manual")}>Browse live shows <ArrowRight size={17}/></button>
             <a className="secondary button" href="/api/spotify/start"><Music2 size={19}/> {account.connected ? "Reconnect Spotify" : "Connect Spotify"} <ArrowUpRight size={17}/></a>
           </div>
           <button className="skip" onClick={() => enter("demo")}>Try the demo <ArrowRight size={16}/></button>
         </div>
-        <div className="introArt" role="img" aria-label="Concert crowd beneath warm amber stage lights"/>
+        <div className="deck" aria-hidden="true"><div className="disc"><div className="label"><AudioLines size={44}/><b>encore.</b></div></div></div>
       </section>
-      {lineup}
     </main> : <main className="shell appMain">
       {demo && <div className="demoBand"><span><span className="liveDot"/> Demo mode</span><span>Fictional shows · activity stays in this browser</span></div>}
       {tab === "Discover" && <>
-        <section className="discoverHero">
-          <div className="kicker"><span/> CONCERT DISCOVERY</div>
-          <h1>Find your next <em>show.</em></h1>
-          <p>Pick a city, set your dates, and see what’s on.</p>
-          <div className="inlineActions"><a className="secondary button heroCopilot" href="/api/spotify/start"><Music2 size={17}/> {account.connected ? "Reconnect Spotify" : "Connect Spotify"}</a><button className="secondary heroCopilot" onClick={() => setCopilot({})}><Sparkles size={17}/> Ask the AI Assistant</button>
-            <button className="secondary heroCopilot" onClick={() => { setSavedView("following"); navigate("Saved"); }}><Heart size={17}/> Following</button></div>
-        </section>
         <form className="searchPanel" onSubmit={e => { e.preventDefault(); void run(query); }}>
           <div className="searchGrid">
             <MarketInput market={query.market} choose={market => setQuery({ ...query, market })}/>
@@ -414,27 +400,22 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
           <div className="shortcuts">
             <button type="button" onClick={() => setQuery({ ...query, ...dateRange(query.market, "weekend") })}>This weekend</button>
             <button type="button" onClick={() => setQuery({ ...query, ...dateRange(query.market) })}>Next 30 days</button>
-            <details className="advanced"><summary><SlidersHorizontal size={14}/> More filters</summary><div className="options">
+            {ranked.length > 0 && <Choices label="Venue" options={["All venues", ...Array.from(new Set(ranked.map(r => r.venue))).sort()]} value={venue || "All venues"} change={v => { setVenue(v === "All venues" ? "" : v); setShowLimit(18); }}/>}
+            <button type="button" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}><SlidersHorizontal size={14}/> More filters</button>
+            {advanced && <div className="extraFields">
               <label>Radius (miles)<input type="number" min="5" max="75" value={query.radius} onChange={e => setQuery({ ...query, radius: Number(e.target.value) })}/></label>
               <label>Max starting ticket price<input aria-label="Max starting ticket price" type="number" min="1" max="10000" value={query.budget ?? ""} onChange={e => setQuery({ ...query, budget: e.target.value ? Number(e.target.value) : undefined })}/></label>
-            </div></details>
+            </div>}
           </div>
         </form>
         {busy && <div className="state" role="status"><div className="equalizer"><i/><i/><i/><i/><i/></div><h2>Finding shows</h2><p>{demo ? "Loading the demo lineup." : "Checking the concert sources for your dates."}</p></div>}
         {error && <div className="state" role="alert"><CircleHelp/><h2>Search unavailable</h2><p>{error}</p><button className="secondary" onClick={() => void run(query)}>Retry search</button></div>}
         {!busy && !error && !result && <div className="state"><ArrowDown size={22}/><h2>Start with a city</h2><p>{account.live ? "Search your dates to see upcoming concerts." : "You can explore the full discovery flow in demo mode."}</p></div>}
         {result && <section className="results">
-          <div className="resultsHeader"><div><h2>{personalView ? "Your top picks" : "Shows by date"}</h2><p>{visible.length} {visible.length === 1 ? "show" : "shows"} {applied && `near ${marketFor(applied.market).city}`} · {result.source}{result.partial && " · Partial catalog"}</p></div>
+          <div className="resultsHeader"><h2>{applied && marketFor(applied.market).city}</h2>
           <div className="calendarViews" aria-label="Discovery view"><button className="secondary" aria-pressed={personalView} onClick={() => setSort("match")}>For you</button><button className="secondary" aria-pressed={!personalView} onClick={() => setSort("soon")}>Browse by date</button></div></div>
-          {personalView && account.connected && !demo && <p role="status">{spotifyProblem && !listening ? <>Your Spotify artists couldn’t load. <button className="textLink" onClick={() => setRetryTaste(n => n+1)}>Retry Spotify</button></> : listening ? `${direct.length} direct lineup matches across ${visible.length} shows, checked against ${listening.length} artists in your listening profile.${partialTaste || spotifyProblem ? " Showing available listening data." : ""}` : "Checking your Spotify artists…"}</p>}
-          {personalView && !matches.length && visible.length > 0 && <div className="state"><h3>No personal matches for these dates</h3><p>Try a wider date range, add favorites in Profile, or explore the full lineup.</p><button className="secondary" onClick={() => setSort("soon")}>See all concerts</button></div>}
-          {result.partial && <p className="callout">{result.unavailable?.length ? `${result.unavailable.join(", ")} did not return results. The other sources are shown here.` : "The catalog is partial. Try a shorter date range to see more of what’s available."}</p>}
-          {!!ranked.length && <div className="resultFilters">
-            {ranked.some(isVenueListing) && <button className="venueToggle" aria-pressed={localOnly} onClick={() => { setLocalOnly(!localOnly); setShowLimit(18); }}><MapPin size={14}/> Local venue listings</button>}
-            <select aria-label="Filter by date" value={day} onChange={e => { setDay(e.target.value); setShowLimit(18); }}><option value="">Any date</option>{[...new Set(ranked.map(r => r.date))].sort().map(d => <option key={d} value={d}>{dateLabel(d)}</option>)}</select>
-            <select aria-label="Filter by venue" value={venue} onChange={e => { setVenue(e.target.value); setShowLimit(18); }}><option value="">Any venue</option>{[...new Set(ranked.map(r => r.venue))].sort().map(v => <option key={v}>{v}</option>)}</select>
-            <select aria-label="Filter by genre" value={genre} onChange={e => { setGenre(e.target.value); setShowLimit(18); }}><option value="">Any genre</option>{[...new Set(ranked.flatMap(r => r.genres))].sort().map(g => <option key={g}>{g}</option>)}</select>
-          </div>}
+          {spotifyProblem && !listening && <button className="textLink" onClick={() => setRetryTaste(n => n+1)}>Retry Spotify</button>}
+          {result.partial && <p role="status">Some listings are unavailable. <button className="textLink" onClick={() => applied && void run(applied)}>Retry</button></p>}
           {!visible.length && <div className="state"><h2>No matching shows</h2><p>Try a wider date range or clear some filters.</p></div>}
           {direct.length > 0 && <h3>Direct Spotify matches</h3>}
           {picks.length > 0 && <div className="cardGrid">{picks.map(s => card(s, true))}</div>}
@@ -446,18 +427,17 @@ export default function Encore({ lineup }: { lineup: ReactNode }) {
         <div className="calendarViews"><button className="secondary" aria-pressed={savedView === "shows"} onClick={() => setSavedView("shows")}>My shows</button>
         <button className="secondary" aria-pressed={savedView === "following"} onClick={() => setSavedView("following")}>Following</button></div>
         {savedView === "following" ? <FollowingShows personal={personal} demo={demo} manage={() => navigate("Profile")} card={(show, market) => card(show, false, market)}/> : <>
-        <div className="viewFilters"><label>Show status<select value={savedFilter} onChange={e => setSavedFilter(e.target.value)}><option value="save">Saved</option><option value="maybe">Maybe</option><option value="hide">Hidden</option><option value="attended">Attended</option></select></label>
-        <label>When<select value={past ? "past" : "upcoming"} onChange={e => setPast(e.target.value === "past")}><option value="upcoming">Upcoming</option><option value="past">Past</option></select></label></div>
+        <div className="viewFilters">{(["save","maybe","hide","attended"] as const).map((id,i) => <button key={id} className="secondary" aria-pressed={savedFilter===id} onClick={() => {setSavedFilter(id);setPast(id==="attended");}}>{["Saved","Maybe","Hidden","Attended"][i]}</button>)}<button className="textLink" onClick={() => setPast(!past)}>{past?"View upcoming":"View past"}</button></div>
         {(() => { const shown = fromMarks(marks.filter(m => (savedFilter === "attended" ? m.attendedAt : m.action === savedFilter)
           && (savedFilter === "attended" || savedFilter === "hide" || (m.event.date < DateTime.now().setZone(m.event.zone).toISODate()!) === past)));
           return shown.length ? <div className="cardGrid">{shown.map(s => card(s))}</div> : <div className="state"><Bookmark/><h2>No shows here yet</h2><button className="secondary" onClick={() => navigate("Discover")}>Discover shows</button></div>;
         })()}</>}
       </section>}
-      {tab === "Calendar" && <ShowCalendar demo={demo} key={mode} marks={marks} results={ranked} zone={marketFor(query.market).zone} open={openShow} plan={show => openShow(show, true)} download={downloadCalendar}/>}
+      {tab === "Calendar" && <ShowCalendar demo={demo} key={mode} marks={marks} results={ranked} zone={marketFor((applied || query).market).zone} open={openShow} plan={show => openShow(show, true)} search={applied || query}/>}
       {tab === "Profile" && <Profile replay={search => { setQuery(search); navigate("Discover"); void run(search); }} artists={listening} personal={personal} demo={demo} connected={account.connected} notify={text => setNotice({ text })} update={value => setAccount(p => ({ ...p, [demo ? "demo" : "personal"]: value }))} refresh={() => void api<Bootstrap>("session", {}).then(value => setAccount(p => ({ ...value, demo: p.demo })))}/>}
     </main>}
     {notice && <div className="toast" role="status"><span>{notice.text}</span>{notice.undo && <button onClick={notice.undo}>Undo</button>}<button aria-label="Dismiss message" onClick={() => setNotice(undefined)}><X size={17}/></button></div>}
-    {selected && <ShowDialog key={selected.id + String(plannerOnOpen)} startPlanning={plannerOnOpen} show={selected} mark={markForShow(personal.marks, selected)} close={() => setOpen(undefined)} act={(action, reason, attendance) => void feedback(selected, action, reason, attendance)} demo={demo} search={{ ...(applied || query), market: detailMarket }} taste={personal.taste} follow={changeFollow} ask={() => { setOpen(undefined); setCopilot({ event: selected }); }}/>}
+    {selected && <ShowDialog key={selected.id + String(plannerOnOpen)} startPlanning={plannerOnOpen} show={selected} mark={markForShow(personal.marks, selected)} close={() => setOpen(undefined)} act={(action, reason, attendance) => void feedback(selected, action, reason, attendance)} demo={demo} search={{ ...(applied || query), market: detailMarket }} taste={personal.taste} follow={changeFollow}/>}
     {copilot && <CopilotDialog event={copilot.event} search={applied || query} demoIds={demo ? marks.filter(m => m.action === "save" || m.action === "maybe").map(m => m.event.id) : []} close={() => setCopilot(undefined)} open={(event, plan) => { setCopilot(undefined); openShow(event, plan); }}/>}
   </>;
 }
@@ -513,9 +493,10 @@ function Profile({ replay, artists, personal, demo, connected, notify, update, r
             try { await api("disconnect", {}); refresh(); notify("Spotify disconnected."); } catch (error) { notify((error as Error).message); }
           }}>Disconnect Spotify</button>
         </div>}
-        {!demo && connected && artists && <details><summary>Your Spotify artists ({artists.length})</summary><ul>{artists.map(a => <li key={a.name}>{a.name}</li>)}</ul></details>}
-        {!!personal.searches?.length && <details><summary>Past concert searches ({personal.searches.length})</summary><ul>{personal.searches.map(search =>
-          <li key={JSON.stringify(search)}><button className="textLink" onClick={() => replay(search)}>{marketFor(search.market).city} · {search.start} to {search.end} · {search.radius} mi{search.genres.length ? " · " + search.genres.join(", ") : ""}{search.budget ? " · Budget " + search.budget : ""}</button></li>)}</ul></details>}
+        {!demo && connected && artists && <Collection title="Spotify artists"><ul>{artists.map(a => <li key={a.name}>{a.name}</li>)}</ul></Collection>}
+        {!!personal.searches?.length && <Collection title="Past concert searches"><ul>{personal.searches.map(search =>
+          <li key={JSON.stringify(search)}><button className="textLink" onClick={() => replay(search)}>{marketFor(search.market).city} · {search.start} to {search.end} · {search.radius} mi{search.genres.length ? " · " + search.genres.join(", ") : ""}{search.budget ? " · Budget " + search.budget : ""}</button></li>)}</ul></Collection>}
+        {!demo && <CalendarSubscription/>}
         <h2>Show history</h2>
         <p>{Object.values(personal.marks).filter(m => m.action === "save").length} saved · {Object.values(personal.marks).filter(m => m.attendedAt).length} attended</p>
       </section>
@@ -523,38 +504,55 @@ function Profile({ replay, artists, personal, demo, connected, notify, update, r
   </section>;
 }
 
-function downloadCalendar(event: Show) {
-  const params = new URLSearchParams({ id: event.id, market: markets.find(m => m.city === event.city)?.id || "austin", demo: String(event.source === "Demo") });
-  if (event.source === "Demo") params.set("market", event.id.split(":")[1]);
-  window.location.assign("/api/calendar?" + params);
-}
-
 type Plan = { shareToken?: string; title: string; steps: { time?: string; title: string; note?: string }[]; notes: string[]; directions?: string; alternative?: { title: string; steps: { time?: string; title: string; note?: string }[]; directions?: string } };
 
-function ShowDialog({ show, mark, close, act, demo, search, ask, startPlanning, taste, follow }: {
+function ShowDialog({ show, mark, close, act, demo, search, startPlanning, taste, follow }: {
   taste: Personal["taste"]; follow: (target: FollowTarget, active: boolean) => Promise<void>;
-  show: Ranked; mark?: Mark; close: () => void; act: (action?: Action, reason?: string, attendance?: boolean) => void; demo: boolean; search: Search; ask: () => void; startPlanning: boolean;
+  show: Ranked; mark?: Mark; close: () => void; act: (action?: Action, reason?: string, attendance?: boolean) => void; demo: boolean; search: Search; startPlanning: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [planning, setPlanning] = useState(startPlanning);
   const [plan, setPlan] = useState<Plan>();
   const [problem, setProblem] = useState("");
   const [working, setWorking] = useState(false);
-  const [reason, setReason] = useState("");
+  const place = [show.venue, show.address, show.city, show.region].filter(Boolean).join(", ");
+  const [stop, setStop] = useState("dinner");
+  const [travel, setTravel] = useState("walk");
+  const [question, setQuestion] = useState("");
+  const [reply, setReply] = useState("");
+  async function askPlanner() {
+    if (working || !question.trim()) return;
+    setWorking(true);
+    setProblem("");
+    setPlan(undefined);
+    const prompt = "Plan my night. " + travel + ", stop: " + stop + ". " + question.trim();
+    try {
+      const answer = await api<CopilotAnswer>("copilot", {
+        question: prompt, search: { ...search, start: show.date, end: show.date },
+        demoIds: [], event: { id: show.id, market: demo ? show.id.split(":")[1] : search.market, demo },
+      });
+      setReply(answer.plan ? "" : answer.text);
+      setPlan(answer.plan);
+    } catch (error) { setProblem((error as Error).message); }
+    finally { setWorking(false); }
+  }
+  const nearby = stop === "none" ? "restaurants" : stop;
+
   useEffect(() => {
     const node = dialog.current;
     node?.showModal();
-    if (startPlanning) node?.querySelector(".planner")?.scrollIntoView({ block: "nearest" });
+    if (node) node.scrollTop = 0;
     return () => node?.close();
   }, [startPlanning]);
   async function makePlan(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault(); setProblem(""); setWorking(true);
+    e.preventDefault(); setProblem(""); setReply(""); setWorking(true);
     const fields = new FormData(e.currentTarget);
     try {
       setPlan(await api<Plan>("plan", { id: show.id, market: demo ? show.id.split(":")[1] : search.market, demo, start: fields.get("start"), mode: fields.get("mode"), stop: fields.get("stop"), budget: Number(fields.get("budget")) || undefined, ticketIncluded: fields.get("ticketIncluded") === "on", buffer: Number(fields.get("buffer")) }));
     } catch (error) { setProblem((error as Error).message); }
     finally { setWorking(false); }
   }
+  useEffect(() => { if (plan) dialog.current?.querySelector(".itinerary")?.scrollIntoView({block:"start"}); }, [plan]);
   const past = show.date < DateTime.now().setZone(show.zone).toISODate()!;
   return <dialog ref={dialog} className="detail" aria-labelledby="show-dialog-title" onCancel={e => { e.preventDefault(); close(); }} onClick={e => { if (e.target === e.currentTarget) close(); }}>
     <div className="detailInner">
@@ -568,31 +566,28 @@ function ShowDialog({ show, mark, close, act, demo, search, ask, startPlanning, 
       {show.doors && <p>Doors {DateTime.fromISO(show.doors.includes("T") ? show.doors : show.date + "T" + show.doors, { zone: show.zone }).toFormat("h:mm a")}</p>}
       <p>{priceLabel(show)} {show.price && `· ${show.price.source || show.source}`}</p>
       {["canceled", "postponed", "rescheduled"].includes(show.status) && <p className="callout">Event status: {show.status}. Check the original listing for updates.</p>}
-      {show.description && <p>{show.description}</p>}
-      <FollowControls show={show} taste={taste} change={follow}/>
-      {publicShowPath(show, search.market) && <a className="textLink permalink" href={publicShowPath(show, search.market)} target="_blank" rel="noreferrer">Open shareable concert page <ArrowUpRight size={14}/></a>}
-      <h3>Why this fits</h3><ul>{show.reasons.map(why => <li key={why}>{why}</li>)}</ul>
+      {!planning && show.description && <p>{show.description}</p>}
+      {!planning && <> <FollowControls show={show} taste={taste} change={follow}/>
+      {show.reasons.some(why => !why.startsWith("Listed near")) && <><h3>Why this fits</h3><ul>{show.reasons.filter(why => !why.startsWith("Listed near")).slice(0,2).map(why => <li key={why}>{why}</li>)}</ul></>}
       {show.presale?.map(entry => <p key={entry.name + entry.start}><strong>Presale {entry.name}</strong> {entry.start && DateTime.fromISO(entry.start).setZone(show.zone).toFormat("MMM d, h:mm a")} {entry.end && "to " + DateTime.fromISO(entry.end).setZone(show.zone).toFormat("MMM d, h:mm a")} {(entry.url || show.tickets) && <a href={entry.url || show.tickets} target="_blank" rel="noreferrer">{entry.url ? "Presale details" : "Original listing"}</a>}</p>)}
+      </>}
       <div className="inlineActions">
         {show.tickets && <a className="primary button" href={show.tickets} target="_blank" rel="noreferrer">{show.source === "SeatGeek" ? "View listings" : show.source === "Songkick" ? "Event listing" : "Get tickets"} <ArrowUpRight size={16}/></a>}
-        {show.listings?.filter(listing => listing.id !== show.id && listing.url).map(listing => <a key={listing.id} className="secondary button" href={listing.url} target="_blank" rel="noreferrer">{listing.source} listing</a>)}
-        {show.spotify && <a className="secondary button" href={show.spotify} target="_blank" rel="noreferrer">Listen on Spotify</a>}
-        <button className="secondary" onClick={() => downloadCalendar(show)}>Export .ics</button>
-        <button className="secondary" onClick={() => setPlanning(!planning)}>Plan my night</button>
-        <button className="secondary" onClick={ask}><Sparkles size={16}/> Ask Copilot</button>
-      </div>
-      <div className="inlineActions feedbackLine">
-        <button className="secondary" aria-pressed={mark?.action === "save"} onClick={() => act(mark?.action === "save" ? undefined : "save")}>{mark?.action === "save" ? "Saved" : "Save"}</button>
-        <button className="secondary" aria-pressed={mark?.action === "maybe"} onClick={() => act(mark?.action === "maybe" ? undefined : "maybe")}>Maybe</button>
-        <button className="secondary" onClick={() => act(mark?.action === "hide" ? undefined : "hide", reason || undefined)}>{mark?.action === "hide" ? "Restore show" : "Not for me"}</button>
-        {mark?.action !== "hide" && <select aria-label="Optional feedback reason" value={reason} onChange={e => setReason(e.target.value)}><option value="">Optional reason</option>{Object.entries(passReasons).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>}
+        <a className="textLink" href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(place)} target="_blank" rel="noreferrer">View map ↗</a>
+        <button className="textLink" onClick={() => setPlanning(!planning)}>{planning ? "Show details" : "Plan my night"}</button>
         {past && <button className="secondary" onClick={() => act(mark?.action, mark?.reason, !mark?.attendedAt)}>{mark?.attendedAt ? "Remove attendance" : "Mark attended"}</button>}
       </div>
-      {planning && <form className="planner" onSubmit={makePlan}>
+      {planning && <form className="planner" onChange={e => { if (e.target instanceof HTMLInputElement && e.target.name) setPlan(undefined); }} onSubmit={makePlan}>
         <h3>Plan my night</h3>
-        <label>Starting neighborhood or landmark<input name="start" placeholder="Optional" maxLength={100}/></label>
-        <div className="viewFilters"><label>Travel<select name="mode"><option value="walk">Walking</option><option value="drive">Driving</option><option value="transit">Transit</option><option value="rideshare">Rideshare</option></select></label>
-          <label>Stop<select name="stop"><option value="dinner">Dinner</option><option value="drinks">Drinks</option><option value="coffee">Coffee</option><option value="parking">Parking</option><option value="none">Go straight to venue</option></select></label></div>
+        <div className="planChat"><input aria-label="Ask about this night" placeholder="Dinner under $35 near the venue" value={question} maxLength={500} onChange={e => setQuestion(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void askPlanner(); } }}/>
+          <button className="primary" type="button" disabled={working || !question.trim()} onClick={askPlanner}>Ask</button></div>
+        {reply && <p className="chatResponse">{reply}</p>}
+        <div className="segments">{["dinner","drinks","coffee","parking","none"].map(id => <button type="button" key={id} aria-pressed={id===stop} onClick={() => { setPlan(undefined); setStop(id); }}>{id==="none"?"Just the show":id}</button>)}</div>
+        <input type="hidden" name="stop" value={stop}/>
+        <div className="planHead"><a href={"https://www.yelp.com/search?find_desc="+encodeURIComponent(nearby)+"&find_loc="+encodeURIComponent(place)} target="_blank" rel="noreferrer">Nearby on Yelp ↗</a><a href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(nearby+" near "+place)} target="_blank" rel="noreferrer">Explore on Maps ↗</a></div>
+        <label>Starting point<input name="start" placeholder="Neighborhood or landmark (optional)" maxLength={100}/></label>
+        <div className="segments">{["walk","drive","transit","rideshare"].map(id => <button key={id} type="button" aria-pressed={travel===id} onClick={() => { setPlan(undefined); setTravel(id); }}>{id}</button>)}</div>
+        <input type="hidden" name="mode" value={travel}/>
         <div className="viewFilters"><label>Budget per person<input name="budget" type="number" min="1" max="10000" placeholder="Optional"/></label><label>Arrival buffer (minutes)<input name="buffer" type="number" min="0" max="120" defaultValue="20" required/></label></div>
         <label className="checkbox"><input type="checkbox" name="ticketIncluded"/> Include the ticket in my budget</label>
         <button className="primary" disabled={working} type="submit">{working ? "Building your plan…" : "Build itinerary"}</button>
@@ -631,8 +626,8 @@ function PlanView({ plan }: { plan: Plan }) {
     </div>}
     {plan.notes.map(note => <p key={note}>{note}</p>)}
     {plan.directions && <a href={plan.directions} target="_blank" rel="noreferrer">Open in Google Maps <ArrowUpRight size={15}/></a>}
-    {plan.alternative && <details><summary>{plan.alternative.title}</summary>{timeline(plan.alternative.steps)}
-      {plan.alternative.directions && <a href={plan.alternative.directions} target="_blank" rel="noreferrer">Open alternative in Google Maps</a>}</details>}
+    {plan.alternative && <Collection title={plan.alternative.title}>{timeline(plan.alternative.steps)}
+      {plan.alternative.directions && <a href={plan.alternative.directions} target="_blank" rel="noreferrer">Open alternative in Google Maps</a>}</Collection>}
   </section>;
 }
 

@@ -25,8 +25,8 @@ export default function CalendarSubscription() {
     try { setUrl(await access(action)); if (action === "disable") setMessage("Subscription link disabled."); }
     catch (e) { setMessage((e as Error).message); } finally { setBusy(false); }
   }
-  return <details className="syncPanel" onToggle={e => setOpen(e.currentTarget.open)}>
-    <summary>Sync saved shows to my calendar</summary>
+  return <section className="syncPanel">
+    <button type="button" className="textLink" onClick={() => setOpen(!open)}>{open ? "Close calendar settings" : "Manage calendar sync"}</button>{open && <>
     <p>Your calendar app refreshes this feed on its own schedule. Anyone with the private link can read your saved shows.</p>
     {url ? <><div className="inlineActions"><a className="secondary button" href={url.replace(/^https?:/, "webcal:")}>Open calendar app</a>
       <button className="secondary" disabled={busy} onClick={async () => { try { await navigator.clipboard.writeText(url); setMessage("Subscription link copied."); } catch { setMessage("Select the link below to copy it."); }}}>Copy subscription link</button>
@@ -34,5 +34,5 @@ export default function CalendarSubscription() {
       <label>Private calendar URL<input readOnly value={url} onFocus={e => e.target.select()}/></label></>
     : <button className="secondary" disabled={busy} onClick={() => change("enable")}>Create private subscription</button>}
     {message && <p role="status">{message}</p>}
-  </details>;
+  </>}</section>;
 }

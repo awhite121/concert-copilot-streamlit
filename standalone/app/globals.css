@@ -242,3 +242,89 @@ nav .assistantNav{color:var(--accent);background:#2c2316;border:1px solid #59422
 .syncPanel {margin:14px 0 20px;padding:12px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
 .syncPanel summary {font-weight:700;cursor:pointer;color:var(--accent)}
 .syncPanel p,.syncPanel label {margin:12px 0}
+
+/* Encore stage and record sleeve */
+:root{--bg:#101011;--panel:#19191b;--surface:#242426;--line:#38383b;--muted:#bcb9b3;--accent:#ffc062;--ink:#faf7ef}
+body h1,body h2,body h3,.top .brand{letter-spacing:-.045em;line-height:1.1}
+.top{background:#101011fa}
+.topInner nav button{font-weight:750;color:var(--ink)}
+.topInner nav button[aria-current=page]{background:var(--accent);color:#19140c}
+.landing .intro{display:grid;grid-template-columns:1fr 46%;align-items:center;min-height:0;background:none;border:0;border-radius:0;overflow:visible;gap:0;padding:3vw 0 5vw}
+.landing .intro:before,.landing .intro:after{display:none}
+.landing .introCopy{padding:0 20px 0 0}
+.landing .introCopy h1{font-size:clamp(55px,7.7vw,111px);letter-spacing:-.065em;line-height:.96;text-wrap:initial}
+.landing .introCopy p{max-width:410px;color:var(--muted);margin:25px 0 30px}
+.deck{position:relative;aspect-ratio:1.06;isolation:isolate;perspective:900px}
+.deck:before{content:"";position:absolute;inset:7% 22% 6% 0;background:repeating-radial-gradient(ellipse at 0% 105%,transparent 0 8px,#32150455 9px 10px),linear-gradient(145deg,#ffdb87,#fc8c37 68%,#da461d);transform:rotate(-9deg);border-radius:5px;box-shadow:0 20px 35px #0006}
+.disc{position:absolute;right:0;top:3%;width:89%;aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle,#0000 0 2px,#ffffff19 2.5px,#0008 3.4px),conic-gradient(#090909,#39393c 12%,#101012 20%,#030303 36%,#575253 56%,#101012 64%,#09090a 85%,#262529 92%,#090909);border:6px solid #111;box-shadow:0 0 0 1px #555, -12px 21px 30px #0009;transform:rotateY(-12deg) rotateX(7deg)}
+.label{position:absolute;inset:33%;display:flex;align-items:center;justify-content:space-evenly;flex-direction:column;border-radius:50%;background:radial-gradient(circle,#0b0a09 0 4%,#ffcc73 4.5%,#ffa341 70%);color:#191210;font-size:clamp(15px,2vw,32px);letter-spacing:-.06em;animation:spin 18s linear infinite;box-shadow:0 0 0 10px #111,0 0 0 11px #555}
+.label svg{height:25%}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.label{animation:none}}
+.appMain,.landing{padding-top:30px}
+.searchPanel{margin:0 0 26px;padding:20px;background:#202022;border-color:#454447}
+.searchGrid>*{min-width:0}
+.choiceTrigger{display:flex;gap:8px;align-items:center;text-align:left;background:#121214;border:1px solid #454447;border-radius:9px;height:45px;padding:0 12px;width:100%;color:var(--ink);font-weight:650;overflow:hidden;white-space:nowrap}
+.choiceTrigger:hover{border-color:var(--accent)}
+.chooseDialog{position:fixed;inset:0;margin:auto;background:var(--panel);color:var(--ink);width:min(430px,92vw);padding:24px;border:1px solid var(--line);border-radius:18px;max-height:85dvh}
+.chooseDialog::backdrop{background:#000b}
+.chooseDialog input[type=search]{width:100%;margin-top:16px}
+.choiceList{display:grid;gap:4px;max-height:48dvh;overflow:auto;margin:14px 0}
+.choiceList button,.choiceList label,.segments button{display:flex;gap:9px;align-items:center;background:var(--surface);padding:10px 14px;border:0;border-radius:7px;color:var(--ink);cursor:pointer;font-size:14px}
+.choiceList button:hover,.choiceList label:hover,.segments button[aria-pressed=true],.choiceList button[aria-pressed=true]{color:var(--accent);background:#443422}
+.shortcuts .choice{display:flex;align-items:center;gap:7px;max-width:100%;min-width:0}
+.shortcuts .choiceTrigger{height:34px;max-width:230px;font-size:13px}
+.extraFields,.segments,.planHead{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.planHead{justify-content:space-between;font-size:14px}
+.segments button{text-transform:capitalize;font-weight:650}
+.resultsHeader h2,.innerPage h1{font-size:clamp(28px,4vw,46px)}
+.results>h3{margin:20px 0 14px;font-size:20px}
+.cardBody h3{font-size:23px;letter-spacing:-.03em}
+.cardBody .cardPrimary{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.cardPrimary .cardPlan{grid-column:1/-1;background:transparent;border:none;min-height:32px}
+.cardActions button,.detailInner .secondary,.detailInner .button{min-height:34px;font-size:13px;padding:6px 9px}
+.detail{width:min(570px,94vw);max-height:90dvh}
+.detail .detailInner{padding:26px;gap:10px;overflow-wrap:anywhere}
+.detailInner h2{font-size:30px;padding-right:25px}
+.detailInner h3{font-size:19px}
+.detailInner .venue,.detailInner p,.detailInner li{font-size:14px;line-height:1.5}
+.detailInner .inlineActions{gap:15px;font-size:14px}
+.detailInner .planner{display:grid;gap:12px}
+.planner .viewFilters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.planner input:not([type=checkbox]){width:100%;min-width:0}
+.calendarPage .agenda{scroll-margin-top:100px}
+.calendarPage .calendarCell{cursor:pointer}
+.calendarPage .calendarCell[data-selected=true]{outline:2px solid var(--accent)}
+.calendarPage .calendarBar h2,.calendarPage .agenda h2{font-size:clamp(21px,3vw,32px)}
+@media(max-width:850px){
+.landing .intro{grid-template-columns:1fr;padding:16px 0 35px}
+.deck{grid-row:1;width:min(65vw,320px);margin:0 auto 25px}
+.landing .introCopy{text-align:center;padding:0}
+.landing .introCopy p{margin:16px auto 22px}
+.entryActions{justify-content:center}
+.searchGrid .choice:first-child,.searchGrid .picker,.searchGrid .find{grid-column:1/-1}
+.searchPanel{padding:14px}
+.detail .detailInner{padding:20px}
+.resultsHeader{flex-wrap:wrap}
+}
+button.textLink{background:none;border:0;color:var(--accent);padding:4px 0;font-weight:650}
+.landing .introCopy h1{letter-spacing:-.045em;word-spacing:.04em}
+.landing .intro{min-height:78svh}
+.top .brand{letter-spacing:-.045em}
+.planner .segments button{font-size:13px;padding:8px 10px}
+.planHead a{font-size:13px}
+.planner .planChat{display:flex;gap:8px}
+.planChat button{padding:8px 12px}
+.planner .chatResponse{padding:12px;background:var(--surface);border-radius:10px;white-space:pre-wrap}
+@media(max-width:500px){.planner .segments button{font-size:12px;padding:8px}.landing .intro{min-height:auto}.resultsHeader h2{font-size:24px}.resultsHeader .secondary{padding:6px 9px;font-size:13px}}
+.planner .planChat button{flex:none;white-space:nowrap}
+.planner .planChat input{flex:1;min-width:0}
+.cardPrimary .cardSpotify{white-space:normal;text-align:center}
+@media(max-width:650px){
+.calendarPage .monthGrid .calendarCell{min-height:53px;height:auto;padding:0;position:relative}
+.calendarPage .monthGrid .calendarDay{min-height:51px;width:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;padding:2px}
+.calendarPage .calendarDay small{font-size:10px;color:var(--accent)}
+.calendarPage .monthGrid .calendarEvent,.calendarPage .monthGrid .calendarMore{display:none}
+.calendarPage .calendarCell:has(small){background:#30261b}
+.calendarPage .agendaRow{flex-wrap:wrap}
+}
